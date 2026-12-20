@@ -70,7 +70,7 @@ public partial class PrintDialogViewModel : ViewModelBase
     internal static readonly string[] OrientationLabels = ["Automatisch", "Hochformat", "Querformat"];
     internal static readonly string[] ModeLabels = ["Mehrere pro Seite — schneidefreundlich", "Mehrere pro Seite — möglichst dicht", "Ein Bild pro Seite",
         GarlandLabel];
-    internal const string GarlandLabel = "Girlande — alle gleich hoch, in Reihen";
+    internal const string GarlandLabel = "Girlande — Bilder in Reihen";
     internal static readonly string[] RowLabels = ["So viele wie passen", "1", "2", "3", "4", "5", "6"];
 
     /// <summary>Garland: images are printed at least this sharp, because their size comes from the garland height.</summary>
@@ -99,7 +99,10 @@ public partial class PrintDialogViewModel : ViewModelBase
     public bool IsGarland => SelectedMode == GarlandLabel;
     public bool IsNotGarland => !IsGarland;
 
-    /// <summary>Garland: height of every image in millimetres.</summary>
+    /// <summary>Garland: all images at the same height; otherwise each in the print size set under "Size".</summary>
+    [ObservableProperty] public partial bool GarlandSameHeight { get; set; } = true;
+
+    /// <summary>Garland: height of every image in millimetres (with <see cref="GarlandSameHeight"/>).</summary>
     [ObservableProperty] public partial decimal GarlandHeightMm { get; set; } = 60;
 
     /// <summary>Garland: rows per sheet ("So viele wie passen" or a number).</summary>
@@ -180,6 +183,7 @@ public partial class PrintDialogViewModel : ViewModelBase
     partial void OnAllowRotationChanged(bool value) => Relayout();
     partial void OnShrinkToFitChanged(bool value) => Relayout();
     partial void OnGarlandHeightMmChanged(decimal value) => Relayout();
+    partial void OnGarlandSameHeightChanged(bool value) => Relayout();
     partial void OnGarlandRowsChanged(string value) => Relayout();
     partial void OnPrintAllChanged(bool value) => Relayout();
     partial void OnSelectedPrinterChanged(PrinterChoice value)
@@ -314,7 +318,7 @@ public partial class PrintDialogViewModel : ViewModelBase
             _ => PackingMode.CutFriendly,
         },
         ShrinkToFit,
-        (double)GarlandHeightMm,
+        GarlandSameHeight ? (double)GarlandHeightMm : 0,
         int.TryParse(GarlandRows, out var rows) ? rows : 0);
 
     private void Relayout()

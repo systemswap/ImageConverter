@@ -91,14 +91,33 @@ public class GarlandLayoutTests
     }
 
     [Fact]
-    public void Panorama_WiderThanTheSheet_IsScaledDown_AndCentredInItsRow()
+    public void Panorama_WiderThanTheSheet_IsScaledDown()
     {
-        // 60 mm high → 480 mm wide, more than 281: scaled to 281 × 35.125, centred in the 60 mm row
+        // 60 mm high → 480 mm wide, more than 281: scaled to 281 × 35.125, the row as high as the image, centred on the sheet
         var p = PrintLayout.Arrange([new PrintItem(1, 800, 100)], Garland(rows: 1)).Pages[0].Placements[0];
         Assert.Equal(281, p.Width, 6);
         Assert.Equal(35.125, p.Height, 6);
-        Assert.Equal(8 + (194 - 60) / 2.0 + (60 - 35.125) / 2, p.Y, 6);
+        Assert.Equal(8 + (194 - 35.125) / 2, p.Y, 6);
         Assert.False(p.Rotated);
+    }
+
+    [Fact]
+    public void OwnSizes_DifferentHeights_AlignedAtTheTop_RowAsHighAsItsHighestImage()
+    {
+        // Height 0: each image in its own print size; 100 × 80, 60 × 40, 90 × 70 → one row (100 + 4 + 60 + 4 + 90 = 258)
+        var items = new List<PrintItem> { new(1, 100, 80), new(2, 60, 40), new(3, 90, 70), new(4, 120, 100) };
+        var page = PrintLayout.Arrange(items, Garland(height: 0)).Pages[0];
+        var p = page.Placements;
+
+        Assert.Equal([1, 2, 3, 4], p.Select(x => x.ItemId));
+        Assert.Equal([80, 40, 70, 100], p.Select(x => Math.Round(x.Height, 6)));
+        Assert.All(p, x => Assert.Equal(1, x.Scale, 6));
+        Assert.Equal(p[0].Y, p[1].Y, 6);                                  // top-aligned in the row
+        Assert.Equal(p[0].Y, p[2].Y, 6);
+        Assert.Equal(p[0].Y + 80 + 4, p[3].Y, 6);                         // next row below the highest image of the first
+        // Block 80 + 4 + 100 = 184 in 194, centred; lines above, between and below
+        Assert.Equal(8 + 5, p[0].Y, 6);
+        Assert.Equal([11, 95, 199], page.CutLines!.Select(l => Math.Round(l.Y, 6)));
     }
 
     [Fact]

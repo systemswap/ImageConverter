@@ -104,13 +104,16 @@
                                         <TextBlock TextWrapping="Wrap" FontWeight="SemiBold" Text="{l:T 'Ein Bild pro Seite'}" />
                                         <TextBlock TextWrapping="Wrap" Text="{l:T 'Jedes Bild mittig auf einem eigenen Blatt.'}" />
                                         <TextBlock TextWrapping="Wrap" FontWeight="SemiBold" Text="{l:T 'Girlande'}" />
-                                        <TextBlock TextWrapping="Wrap" Text="{l:T 'Alle Bilder gleich hoch und in ihrer Reihenfolge, in Reihen nebeneinander, nie gedreht. Liegt ein Rahmen auf einem Bild, wird nur sein Inhalt gedruckt.'}" />
+                                        <TextBlock TextWrapping="Wrap" Text="{l:T 'Bilder in ihrer Reihenfolge in Reihen nebeneinander, nie gedreht – alle gleich hoch oder jedes in seiner Größe. Liegt ein Rahmen auf einem Bild, wird nur sein Inhalt gedruckt.'}" />
                                     </StackPanel>
                                 </ToolTip.Tip>
                             </ComboBox>
 
-                            <!-- Girlande: Höhe für alle Bilder und Reihen pro Blatt -->
-                            <Grid Classes="row" ColumnDefinitions="76,*,Auto" IsVisible="{Binding IsGarland}">
+                            <!-- Girlande: gleiche Höhe für alle Bilder (oder jedes in seiner Größe) und Reihen pro Blatt -->
+                            <CheckBox IsVisible="{Binding IsGarland}" IsChecked="{Binding GarlandSameHeight}" Margin="0,0,0,6"
+                                      Content="{l:T 'Alle gleich hoch'}"
+                                      ToolTip.Tip="{l:T 'An: alle Bilder in der Höhe darunter. Aus: jedes Bild in der Druckgröße, die unter GRÖSSE eingestellt ist; die Bilder einer Reihe sitzen oben bündig.'}" />
+                            <Grid Classes="row" ColumnDefinitions="76,*,Auto" IsVisible="{Binding IsGarland}" IsEnabled="{Binding GarlandSameHeight}">
                                 <TextBlock Grid.Column="0" Classes="label" Text="{l:T 'Höhe'}" />
                                 <NumericUpDown Grid.Column="1" Value="{Binding GarlandHeightMm}" Minimum="5" Maximum="1000"
                                                Increment="1" FormatString="0.#"
