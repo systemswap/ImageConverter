@@ -302,7 +302,8 @@ public partial class MainViewModel : ViewModelBase
     /// </summary>
     internal bool PreselectForExport(string path) =>
         ApplyToAll || _chosen.Contains(path)
-        || _histories.TryGetValue(path, out var h) && h.IsEdited || _projectRecipes.ContainsKey(path) || _frames.ContainsKey(path)
+        || _histories.TryGetValue(path, out var h) && h.IsEdited || _projectRecipes.ContainsKey(path) || _projectSteps.ContainsKey(path)
+        || _frames.ContainsKey(path)
         || _undo.Any(s => s.FilePath == path);
 
     [RelayCommand(CanExecute = nameof(CanBrowse))]
@@ -401,6 +402,7 @@ public partial class MainViewModel : ViewModelBase
         {
             if (_loadCts == cts) IsLoading = false;
         }
+        if (CurrentPath == path) ProjectStepsOnShow(path);   // AI steps of a project file
     }
 
     private void NotifyFileList()

@@ -492,6 +492,8 @@ public partial class BackgroundViewModel : ViewModelBase, IBrushTool
             MainViewModel.StepReplay replay = (input, _, ct) => used is var (m, a, k)
                 ? BackgroundRemover.Compose(input, BackgroundRemover.Rebase(m, input), a, mode, blur, ct, k)
                 : throw new InvalidOperationException(Tr.T("Hintergrund-Schritt ohne Maske."));
+            // For the project file: computed again from scratch there (detection, strokes, edges, composition)
+            var spec = new BackgroundStepSpec(chosen.Id, region, strokes, mode, blur);
             var result = await _main.ApplyBackgroundAsync(_ =>
             {
                 // Opened only when needed: with the remembered mask, red strokes, mode and strength need no model
@@ -507,7 +509,8 @@ public partial class BackgroundViewModel : ViewModelBase, IBrushTool
                 used = (mask with { Guide = [] }, alpha, kept);   // the guide comes from the image a replay works on
                 return BackgroundRemover.Compose(start, mask, alpha, mode, blur, cts.Token, kept);
             }, mode == BackgroundMode.Blur ? Tr.T("Hintergrund unscharf") : Tr.T("Hintergrund entfernt"),
-               mode == BackgroundMode.Blur ? $"{Tr.T(chosen.Name)} · {BlurStrength:0} %" : Tr.T(chosen.Name), start, earlier is { Later: 0 }, discards, replay, current);
+               mode == BackgroundMode.Blur ? $"{Tr.T(chosen.Name)} · {BlurStrength:0} %" : Tr.T(chosen.Name), start, earlier is { Later: 0 }, discards, replay,
+               spec, current);
 
             if (result is not null)
             {
@@ -545,6 +548,43 @@ public partial class BackgroundViewModel : ViewModelBase, IBrushTool
             _ai.HideActivity();
         }
     }
+
+    /// <summary>
+    /// Computes a background step from scratch on an image (a step from a project file): the subject detected in the same
+    /// area, the same corrections with the brushes, edges and composition as when it was applied.
+    /// </summary>
+    /// <param name="spec">The step.</param>
+    /// <param name="input">Image to compute from; not modified.</param>
+    /// <param name="ct">Cancels the computation.</param>
+    /// <returns>A new image owned by the caller.</returns>
+    /// <exception cref="InvalidOperationException">The model is not installed.</exception>
+    internal MagickImage Compute(BackgroundStepSpec spec, MagickImage input, CancellationToken ct)
+    {
+        if (AiModelCatalog.Find(spec.ModelId) is not { } chosen || Resolve(chosen) is not var (model, path))
+            throw new InvalidOperationException(Tr.T("Das Modell „{0}“ fehlt.", MissingModel(spec) ?? spec.ModelId));
+        int w, h;
+        lock (input) (w, h) = ((int)input.Width, (int)input.Height);
+        // Within the image (a project file may come from another version of the image)
+        var x = Math.Clamp(spec.Region.X, 0, w - 1);
+        var y = Math.Clamp(spec.Region.Y, 0, h - 1);
+        var region = new SourceRect(x, y, Math.Clamp(spec.Region.Width, 1, w - x), Math.Clamp(spec.Region.Height, 1, h - y));
+        try
+        {
+            OnnxSegmentModel Segment() => new(_ai.Sessions.Get(model, path), model);
+            var mask = BackgroundRemover.Detect(input, region, Segment(), ct);
+            var alpha = BackgroundRemover.Edit(mask, spec.Strokes, r => BackgroundRemover.Detect(input, r, Segment(), ct), out var kept);
+            return BackgroundRemover.Compose(input, mask, alpha, spec.Mode, Math.Clamp(spec.Blur, 0, 1), ct, kept);
+        }
+        finally
+        {
+            // On the graphics card the runtime keeps all its memory until the session closes (No. 92)
+            if (_ai.Sessions.OnGpu && model.Gpu) _ai.Sessions.Release(model.Id);
+        }
+    }
+
+    /// <summary>The name of the model a background step needs if it is not installed; null if it is there.</summary>
+    internal string? MissingModel(BackgroundStepSpec spec) =>
+        AiModelCatalog.Find(spec.ModelId) is not { } model ? spec.ModelId : Resolve(model) is null ? Tr.T(model.Name) : null;
 
     /// <summary>
     /// Shows the image a new attempt starts from in the preview while it computes, displayed with the current geometry,

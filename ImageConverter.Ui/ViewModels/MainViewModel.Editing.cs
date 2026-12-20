@@ -78,6 +78,7 @@ public partial class MainViewModel
         SaveProjectCommand.NotifyCanExecuteChanged();
         PrintCommand.NotifyCanExecuteChanged();
         StraightenWithAiCommand.NotifyCanExecuteChanged();
+        if (!value) ProjectStepsAfterEditing();
     }
 
     private void NotifyUndoRedo()
@@ -555,15 +556,16 @@ public partial class MainViewModel
     /// <param name="discards">Number of later image steps the result no longer contains (it started from before them).</param>
     /// <param name="baked">Look rendered into the result ("Erst Einstellungen"); null if none.</param>
     /// <param name="replay">The same AI step on another image, for switching off an earlier step.</param>
+    /// <param name="spec">What the step computes, for the project file.</param>
     /// <param name="expected">The pixel image the result was computed for; nothing is done if another one is shown by now.</param>
     /// <returns>The new image on success (also when another image is shown by now), otherwise null.</returns>
     internal async Task<MagickImage?> ApplyImageEditAsync(Func<MagickImage, (MagickImage Result, MagickImage? Plain)> operation,
         string label, string? detail, string? skinDetail, Look? lookAfter, MagickImage start, bool replaces, int discards,
-        Look? baked, StepReplay replay, MagickImage expected)
+        Look? baked, StepReplay replay, AiStepSpec spec, MagickImage expected)
     {
         var step = new ImageStep(ImageStepKind.Ai, label, detail, replay, skinDetail)
         {
-            Base = start, Replaces = replaces, Discards = discards, Baked = baked,
+            Base = start, Replaces = replaces, Discards = discards, Baked = baked, Spec = spec,
         };
         MagickImage? produced = null;
         var ok = await ApplyEditAsync(img =>
@@ -587,13 +589,14 @@ public partial class MainViewModel
     /// <param name="replaces">New attempt directly on the previous removal: takes its place, the previous result is released.</param>
     /// <param name="strokes">The marking removed (in the displayed image).</param>
     /// <param name="replay">The same removal on another image, for switching off an earlier step.</param>
+    /// <param name="spec">What the step computes, for the project file.</param>
     /// <param name="expected">The pixel image shown when the step was prepared; nothing is done if it changed meanwhile.</param>
     /// <returns>The new image on success (also when another image is shown by now), otherwise null.</returns>
     internal Task<MagickImage?> ApplyRetouchAsync(Func<MagickImage, MagickImage> operation, string detail, MagickImage start,
-        bool replaces, IReadOnlyList<Core.Ai.BrushStroke> strokes, StepReplay replay, MagickImage expected) =>
+        bool replaces, IReadOnlyList<Core.Ai.BrushStroke> strokes, StepReplay replay, RetouchStepSpec spec, MagickImage expected) =>
         ApplyProducingAsync(operation, new ImageStep(ImageStepKind.Retouch, Tr.T("Entfernt"), detail, replay)
         {
-            Base = start, Replaces = replaces, Strokes = strokes,
+            Base = start, Replaces = replaces, Strokes = strokes, Spec = spec,
         }, expected);
 
     /// <summary>
@@ -607,11 +610,15 @@ public partial class MainViewModel
     /// <param name="replaces">New attempt directly on the previous one: takes its place, the previous result is released.</param>
     /// <param name="discards">Number of later image steps the new attempt no longer contains (it starts from before them).</param>
     /// <param name="replay">The same background step on another image, for switching off an earlier step.</param>
+    /// <param name="spec">What the step computes, for the project file.</param>
     /// <param name="expected">The pixel image shown when the step was prepared; nothing is done if it changed meanwhile.</param>
     /// <returns>The new image on success (also when another image is shown by now), otherwise null.</returns>
     internal Task<MagickImage?> ApplyBackgroundAsync(Func<MagickImage, MagickImage> operation, string label, string detail,
-        MagickImage start, bool replaces, int discards, StepReplay replay, MagickImage expected) =>
-        ApplyProducingAsync(operation, new ImageStep(ImageStepKind.Background, label, detail, replay) { Replaces = replaces, Base = start, Discards = discards }, expected);
+        MagickImage start, bool replaces, int discards, StepReplay replay, BackgroundStepSpec spec, MagickImage expected) =>
+        ApplyProducingAsync(operation, new ImageStep(ImageStepKind.Background, label, detail, replay)
+        {
+            Replaces = replaces, Base = start, Discards = discards, Spec = spec,
+        }, expected);
 
     /// <summary>
     /// An image step that reports the image it produced. The caller must not take <see cref="CurrentImage"/> instead:
@@ -769,6 +776,8 @@ public partial class MainViewModel
         _fileSettings.Clear();
         _frames.Clear();
         _projectRecipes.Clear();
+        _projectSteps.Clear();
+        _projectStepsDeclined.Clear();
         _individualTemplate = null;
         _pendingBaseline = null;
         NotifyUndoRedo();

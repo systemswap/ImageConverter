@@ -924,14 +924,14 @@ public partial class AiViewModel : ViewModelBase
                 img.Dispose();
                 return back;
             }
-            // The same AI step on another image (an earlier step switched off): same model, blend, orientation and rendered-in
-            // look; faces are found again (No. 102)
+            // The same AI step on another image (an earlier step switched off, or from a project file): same model, blend,
+            // orientation and rendered-in look; faces are found again (No. 102)
             var (model, fidelity, geometry, shownWidth) = (_runModel!, _runFidelity / 100, _main.ShownGeometry, _main.ShownPixelWidth());
-            MainViewModel.StepReplay replay = (input, plain, ct) => ReplayAi(model, plain ? plainBlend : blend, fidelity, setup.Turns, setup.Flip,
-                setup.Baked, shownWidth, geometry.Recipe, geometry.Stages, input, ct);
+            var spec = new AiStepSpec(model.Id, blend, details, fidelity, setup.Turns, setup.Flip, setup.Baked, shownWidth,
+                geometry.Recipe, geometry.Stages);
             result = await _main.ApplyImageEditAsync(_ => (Upright(run.Compose(blend)), details ? Upright(run.Compose(plainBlend)) : null),
                 StepLabel(), StepDetail(blend), details ? SkinDetail(blend) : null, setup.LookAfter,
-                setup.Base, setup.Replaces, setup.Discards, setup.Baked, replay, setup.Current);
+                setup.Base, setup.Replaces, setup.Discards, setup.Baked, ReplayOf(spec), spec, setup.Current);
         }
         finally
         {
@@ -984,17 +984,31 @@ public partial class AiViewModel : ViewModelBase
     }
 
 
-    /// <summary>
-    /// Repeats a committed AI step on another image of the same size (the image without an earlier step that was switched
-    /// off): the same model and blend, the same orientation and rendered-in look; faces are found again on the new image.
-    /// </summary>
-    /// <returns>A new image owned by the caller.</returns>
-    /// <exception cref="InvalidOperationException">The model or the face detection is no longer installed.</exception>
-    private MagickImage ReplayAi(AiModel model, AiBlend blend, double fidelity, int turns, bool flip, MainViewModel.Look? baked,
-        int shownWidth, GeometryRecipe recipe, GeometryStages stages, MagickImage input, CancellationToken ct)
+    /// <summary>Repeats an AI step on another image (see <see cref="Compute"/>); with <c>plain</c> without "Skin &amp; details".</summary>
+    internal MainViewModel.StepReplay ReplayOf(AiStepSpec spec) => (input, plain, ct) =>
     {
-        var modelPath = Store.PathOf(model) ?? throw new InvalidOperationException(Tr.T("Das Modell „{0}“ fehlt.", model.Name));
-        var looked = baked is { IsNone: false } look ? MainViewModel.RenderLook(input, look, null, shownWidth) : input;
+        var (result, without) = Compute(plain ? spec.WithoutDetails() : spec, input, ct);
+        without?.Dispose();
+        return result;
+    };
+
+    /// <summary>
+    /// Computes a committed AI step on another image of the same size (an earlier step switched off, or a step from a
+    /// project file): the same model and blend, the same orientation and rendered-in look; faces are found again on the new
+    /// image.
+    /// </summary>
+    /// <param name="spec">The step.</param>
+    /// <param name="input">Image to compute from; not modified.</param>
+    /// <param name="ct">Cancels the computation.</param>
+    /// <returns>The result and, if the step has "Skin &amp; details", the result without them (from the same model run); both
+    /// owned by the caller.</returns>
+    /// <exception cref="InvalidOperationException">The model or the face detection is not installed.</exception>
+    internal (MagickImage Result, MagickImage? Plain) Compute(AiStepSpec spec, MagickImage input, CancellationToken ct)
+    {
+        var model = AiModelCatalog.Find(spec.ModelId) ?? throw new InvalidOperationException(Tr.T("Das Modell „{0}“ fehlt.", spec.ModelId));
+        var modelPath = Store.PathOf(model) ?? throw new InvalidOperationException(Tr.T("Das Modell „{0}“ fehlt.", Tr.T(model.Name)));
+        var (turns, flip) = (spec.Turns, spec.Flip);
+        var looked = spec.Baked is { IsNone: false } look ? MainViewModel.RenderLook(input, look, null, spec.ShownWidth) : input;
         var oriented = MainViewModel.Orient(looked, turns, flip);
         var source = oriented ?? looked;
         try
@@ -1005,10 +1019,10 @@ public partial class AiViewModel : ViewModelBase
                 var detectorPath = Store.PathOf(AiModelCatalog.FaceDetector)
                                    ?? throw new InvalidOperationException(Tr.T("Die Gesichtserkennung fehlt — bitte in den Einstellungen herunterladen."));
                 var faces = VisibleFaces(AiFaces.Detect(source, _sessions.Get(AiModelCatalog.FaceDetector, detectorPath)),
-                    new RunSetup(input, source, null, null, false, input, turns, flip), recipe, stages);
-                if (faces.Count == 0) return ImageOps.CloneOf(looked);
+                    new RunSetup(input, source, null, null, false, input, turns, flip), spec.Recipe, spec.Stages);
+                if (faces.Count == 0) return (ImageOps.CloneOf(looked), spec.Details ? ImageOps.CloneOf(looked) : null);
                 var parserPath = Store.PathOf(AiModelCatalog.FaceParser);
-                var face = new OnnxFaceModel(_sessions.Get(model, modelPath), model) { Fidelity = fidelity };
+                var face = new OnnxFaceModel(_sessions.Get(model, modelPath), model) { Fidelity = spec.Fidelity };
                 var parser = parserPath is null ? null : new OnnxFaceParser(_sessions.Get(AiModelCatalog.FaceParser, parserPath));
                 run = AiFaces.Run(source, faces, face, parser, null, ct);
             }
@@ -1016,16 +1030,29 @@ public partial class AiViewModel : ViewModelBase
             {
                 run = AiEnhancer.Run(source, new OnnxTileModel(_sessions.Get(model, modelPath), model), 1, null, ct);
             }
-            var composed = run.Compose(blend);
-            if (MainViewModel.Unorient(composed, turns, flip) is not { } upright) return composed;
-            composed.Dispose();
-            return upright;
+            var result = Upright(run.Compose(spec.Blend));
+            return (result, spec.Details ? Upright(run.Compose(spec.WithoutDetails().Blend)) : null);
         }
         finally
         {
             oriented?.Dispose();
             if (!ReferenceEquals(looked, input)) looked.Dispose();
         }
+
+        MagickImage Upright(MagickImage composed)
+        {
+            if (MainViewModel.Unorient(composed, turns, flip) is not { } upright) return composed;
+            composed.Dispose();
+            return upright;
+        }
+    }
+
+    /// <summary>The name of a model the step needs that is not installed; null if everything is there.</summary>
+    internal string? MissingModel(AiStepSpec spec)
+    {
+        if (AiModelCatalog.Find(spec.ModelId) is not { } model) return spec.ModelId;
+        if (!Store.IsInstalled(model)) return Tr.T(model.Name);
+        return model.Kind == AiModelKind.Face && !Store.IsInstalled(AiModelCatalog.FaceDetector) ? Tr.T(AiModelCatalog.FaceDetector.Name) : null;
     }
 
     /// <summary>New images: resets everything as after program start (first installed model, default slider values).</summary>

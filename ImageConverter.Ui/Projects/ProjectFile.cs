@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using ImageConverter.Core.Ai;
 using ImageConverter.Core.Ai.Upscale;
 using ImageConverter.Core.Imaging;
 using ImageConverter.ViewModels;
@@ -10,9 +11,10 @@ using ImageConverter.ViewModels;
 namespace ImageConverter.Projects;
 
 /// <summary>
-/// Project file (<c>.icproj</c>): the open images with all their settings, their geometry and their frames, as readable
-/// JSON with a format name and a version number. Images are not embedded; each is referenced by its full path and by its
-/// path relative to the project file, so that a folder moved together with its project file still opens.
+/// Project file (<c>.icproj</c>): the open images with all their settings, their geometry, their frames and their AI steps,
+/// as readable JSON with a format name and a version number. Images are not embedded; each is referenced by its full path
+/// and by its path relative to the project file, so that a folder moved together with its project file still opens. AI
+/// steps are described (model, values, strokes) and computed again when the image is needed.
 /// </summary>
 /// <remarks>
 /// Reading is defensive, because a project file can come from anywhere: limited size, no comments or trailing commas
@@ -124,21 +126,38 @@ internal static class ProjectFile
         return Convert.ToBase64String(bytes);
     }
 
-    /// <summary>Reverses <see cref="Pack"/>.</summary>
+    /// <summary>Reverses <see cref="Pack"/> for any number of values (brush strokes).</summary>
     /// <exception cref="ProjectFileException">Not valid Base64 or not a whole number of values.</exception>
+    internal static float[] Unpack(string? packed)
+    {
+        var bytes = Decode(packed, "points");
+        return bytes.Length % 4 == 0 ? ToFloats(bytes) : throw Damaged("points");
+    }
+
+    /// <summary>Reverses <see cref="Pack"/>.</summary>
+    /// <exception cref="ProjectFileException">Not valid Base64 or not the expected number of values.</exception>
     internal static float[] Unpack(string? packed, int expectedCount)
     {
-        byte[] bytes;
-        try { bytes = Convert.FromBase64String(packed ?? ""); }
-        catch (FormatException) { throw new ProjectFileException(Tr.T("Die Projektdatei ist beschädigt: {0}", "grid")); }
-        if (bytes.Length != expectedCount * 4)
-            throw new ProjectFileException(Tr.T("Die Projektdatei ist beschädigt: {0}", "grid"));
+        var bytes = Decode(packed, "grid");
+        return bytes.Length == expectedCount * 4L ? ToFloats(bytes) : throw Damaged("grid");
+    }
+
+    private static byte[] Decode(string? packed, string what)
+    {
+        try { return Convert.FromBase64String(packed ?? ""); }
+        catch (FormatException) { throw Damaged(what); }
+    }
+
+    private static float[] ToFloats(byte[] bytes)
+    {
         if (!BitConverter.IsLittleEndian)
             for (var i = 0; i < bytes.Length; i += 4) Array.Reverse(bytes, i, 4);
-        var values = new float[expectedCount];
+        var values = new float[bytes.Length / 4];
         Buffer.BlockCopy(bytes, 0, values, 0, bytes.Length);
         return values;
     }
+
+    private static ProjectFileException Damaged(string what) => new(Tr.T("Die Projektdatei ist beschädigt: {0}", what));
 }
 
 /// <summary>A project file could not be read; the message is meant for the user.</summary>
@@ -180,6 +199,120 @@ internal sealed class ProjectImage
 
     /// <summary>Gets rotation, mirroring, crop, perspective and curved page; null if none.</summary>
     public ProjectGeometry? Geometry { get; init; }
+
+    /// <summary>
+    /// Gets the image steps that change the pixels (AI, removal, background), oldest first, each computed from the result
+    /// of the one before, starting from the image file; null if none.
+    /// </summary>
+    public List<ProjectStep>? Steps { get; init; }
+}
+
+/// <summary>An image step that changes the pixels; computed again from this description when the image is needed.</summary>
+internal sealed class ProjectStep
+{
+    /// <summary>Gets the kind: <c>Ai</c>, <c>Retouch</c> (removal) or <c>Background</c>.</summary>
+    public ImageStepKind Kind { get; init; }
+
+    /// <summary>Gets the identifier of the model.</summary>
+    public string Model { get; init; } = "";
+
+    /// <summary>Gets the name in the "Edits" list.</summary>
+    public string Label { get; init; } = "";
+    public string? Detail { get; init; }
+    public string? SkinDetail { get; init; }
+
+    // AI enhancement and faces
+    public ProjectBlend? Blend { get; init; }
+    public bool Details { get; init; }
+    public double Fidelity { get; init; }
+    public int Turns { get; init; }
+    public bool Flip { get; init; }
+
+    /// <summary>Gets the look rendered into the image before the model; null for none.</summary>
+    public ProjectLook? Baked { get; init; }
+    public int ShownWidth { get; init; }
+
+    /// <summary>Gets the geometry the image was displayed with (only faces visible in it are restored).</summary>
+    public ProjectGeometry? Geometry { get; init; }
+    public GeometryStages Stages { get; init; } = GeometryStages.All;
+
+    // Removal and background
+    /// <summary>Gets the brush strokes in pixels of the image (before geometry).</summary>
+    public List<ProjectStroke>? Strokes { get; init; }
+
+    /// <summary>Gets the area the subject was detected in: x, y, width, height in pixels.</summary>
+    public int[]? Region { get; init; }
+    public BackgroundMode Mode { get; init; }
+    public double Blur { get; init; }
+}
+
+/// <summary>Strength, skin, folds and grain of an AI step (see <see cref="AiBlend"/>).</summary>
+internal sealed class ProjectBlend
+{
+    public double Strength { get; init; } = 1;
+    public double Texture { get; init; }
+    public double Folds { get; init; }
+    public double Grain { get; init; }
+    public double GrainSize { get; init; } = 1;
+}
+
+/// <summary>A brush stroke; the points packed as x, y pairs (<see cref="ProjectFile.Pack"/>).</summary>
+internal sealed class ProjectStroke
+{
+    public string Points { get; init; } = "";
+    public double Radius { get; init; }
+    public bool Keep { get; init; }
+    public double Strength { get; init; } = 1;
+    public double Hardness { get; init; } = 1;
+    public int Layer { get; init; }
+}
+
+/// <summary>A look rendered into an image before an AI step.</summary>
+internal sealed class ProjectLook
+{
+    public double Noise { get; init; }
+    public double ColorNoise { get; init; }
+    public double SharpenAmount { get; init; }
+    public double SharpenRadius { get; init; } = 1;
+    public int TargetWidth { get; init; }
+    public ProjectAdjustments Adjust { get; init; } = new();
+}
+
+/// <summary>Tonal and colour adjustments (see <see cref="Adjustments"/>).</summary>
+internal sealed class ProjectAdjustments
+{
+    private static readonly Adjustments Defaults = new();
+
+    public double Brightness { get; init; }
+    public double Contrast { get; init; }
+    public double Shadows { get; init; }
+    public double Highlights { get; init; }
+    public double Saturation { get; init; }
+    public Tint Tint { get; init; }
+    public double Vibrance { get; init; }
+    public double TintHue { get; init; } = Adjustments.SepiaHue;
+    public double Dehaze { get; init; }
+    public double MatchLuminance { get; init; }
+    public double Neutralize { get; init; }
+    public double Warmth { get; init; }
+    public int DehazePasses { get; init; } = Defaults.DehazePasses;
+    public double DehazeClarity { get; init; } = Defaults.DehazeClarity;
+    public double DehazeContrast { get; init; } = Defaults.DehazeContrast;
+    public double DehazeVibrance { get; init; } = Defaults.DehazeVibrance;
+    public double DehazeSharpen { get; init; } = Defaults.DehazeSharpen;
+    public double DehazeEdge { get; init; }
+    public double DehazeBrightness { get; init; } = Defaults.DehazeBrightness;
+    public double DehazeDeband { get; init; } = Defaults.DehazeDeband;
+    public double DehazeCast { get; init; } = Defaults.DehazeCast;
+    public ProjectWhiteBalance? WbNeutral { get; init; }
+    public ProjectWhiteBalance? WbBlack { get; init; }
+    public ProjectWhiteBalance? WbWhite { get; init; }
+    public double MatchLimit { get; init; } = 100;
+    public double MatchTarget { get; init; }
+    public double MatchGlobal { get; init; }
+    public double MaskAmount { get; init; }
+    public double MaskEnd { get; init; } = 75;
+    public double MaskCurve { get; init; } = 30;
 }
 
 /// <summary>The frame as fractions of the finished image (see <c>ImageFrame</c>).</summary>

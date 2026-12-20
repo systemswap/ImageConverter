@@ -193,11 +193,22 @@ public partial class MainViewModel
     /// The image of a file in its current state as it is saved and printed: the edited image from the history,
     /// otherwise freshly loaded; with a frame only its content. <c>Owned</c> = the caller must dispose it.
     /// </summary>
-    internal async Task<(MagickImage Image, bool Owned, long FileBytes, double Dpi)> GetImageAsync(string path)
+    /// <param name="path">Path of the image.</param>
+    /// <param name="withSteps">Compute the AI steps of an imported project that are not in the history yet; false for
+    /// thumbnails (they keep the size, and the models would run for minutes).</param>
+    internal async Task<(MagickImage Image, bool Owned, long FileBytes, double Dpi)> GetImageAsync(string path, bool withSteps = true)
     {
+        var hidden = HiddenFor(path);
+        // AI steps of a project file not computed yet (the image was not shown since): they start from the image file.
+        // Without their models they are left out, as in the display.
+        var steps = withSteps && ProjectStepsComputable(path) ? _projectSteps[path] : null;
         if (_histories.TryGetValue(path, out var h))
         {
-            var hidden = HiddenFor(path);
+            if (steps is not null && ReferenceEquals(h.Current, h.Original))
+            {
+                var computed = await Task.Run(() => Finish(path, h.Original, false, h.Recipe, hidden, steps));
+                return (computed, !ReferenceEquals(computed, h.Original), h.FileBytes, h.Dpi);
+            }
             // in the background: applying geometry to a large image takes time
             var finished = await Task.Run(() => DocumentFor(path, h, hidden));   // without switched-off functions (AI …), with geometry
             if (await Task.Run(() => FramedCopy(path, finished)) is { } framed) return (framed, true, h.FileBytes, h.Dpi);
@@ -205,13 +216,38 @@ public partial class MainViewModel
         }
 
         var loaded = await ImageLoader.LoadAsync(path);
-        var shaped = await Task.Run(() => WithProjectGeometry(path, loaded.Image));   // geometry from a project file, not shown yet
-        if (await Task.Run(() => FramedCopy(path, shaped)) is { } framedLoaded)
+        var recipe = _projectRecipes.TryGetValue(path, out var projected) ? projected : GeometryRecipe.None;   // from a project file, not shown yet
+        var image = await Task.Run(() => Finish(path, loaded.Image, true, recipe, hidden, steps));
+        return (image, true, loaded.FileBytes, loaded.Dpi);
+    }
+
+    /// <summary>
+    /// A pixel image made into the finished image outside the history: AI steps of a project file, geometry, frame.
+    /// Intermediate images are disposed.
+    /// </summary>
+    /// <param name="path">Path of the image.</param>
+    /// <param name="pixels">The pixel image.</param>
+    /// <param name="ownsPixels">Whether <paramref name="pixels"/> may be disposed once replaced.</param>
+    /// <param name="recipe">Geometry of the image.</param>
+    /// <param name="hidden">What is switched off for the image.</param>
+    /// <param name="steps">AI steps of a project file to compute first; null for none.</param>
+    /// <returns>The finished image; <paramref name="pixels"/> itself if nothing applied.</returns>
+    private MagickImage Finish(string path, MagickImage pixels, bool ownsPixels, GeometryRecipe recipe, EditSteps hidden,
+        IReadOnlyList<SavedStep>? steps)
+    {
+        var current = steps is not null ? WithProjectSteps(steps, pixels, ownsPixels, hidden) : pixels;
+        var owned = ownsPixels || !ReferenceEquals(current, pixels);
+        if (recipe.Apply(current, StagesShown(hidden)) is { } shaped && !ReferenceEquals(shaped, current))
         {
-            shaped.Dispose();
-            return (framedLoaded, true, loaded.FileBytes, loaded.Dpi);
+            if (owned) current.Dispose();
+            (current, owned) = (shaped, true);
         }
-        return (shaped, true, loaded.FileBytes, loaded.Dpi);
+        if (FramedCopy(path, current) is { } framed)
+        {
+            if (owned) current.Dispose();
+            current = framed;
+        }
+        return current;
     }
 
     /// <summary>
@@ -228,7 +264,7 @@ public partial class MainViewModel
             var bgra = await Task.Run(() => ImageOps.ToDisplayBgra(small));
             return (probe.Width, probe.Height, probe.Dpi, bgra, (int)small.Width, (int)small.Height);
         }
-        var (image, owned, _, dpi) = await GetImageAsync(path);
+        var (image, owned, _, dpi) = await GetImageAsync(path, withSteps: false);
         try
         {
             var (thumb, tw, th) = await Task.Run(() =>

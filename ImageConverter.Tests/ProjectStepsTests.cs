@@ -1,0 +1,134 @@
+using ImageConverter.Core.Ai;
+using ImageConverter.Core.Ai.Upscale;
+using ImageConverter.Core.Imaging;
+using ImageConverter.Projects;
+using ImageConverter.ViewModels;
+
+namespace ImageConverter.Tests;
+
+/// <summary>
+/// Project file, image steps that change the pixels (AI, removal, background): their descriptions survive saving and
+/// reading, and the chain resolves "Apply selection" the way the image was computed.
+/// </summary>
+public class ProjectStepsTests
+{
+    private static readonly BrushStroke Stroke = new([(10.5, 20.25), (30, 40.75), (55.5, 60)], 12.5, Keep: true, Strength: 0.4, Hardness: 0.7, Layer: 3);
+
+    private static ProjectDocument RoundTrip(IEnumerable<SavedStep> steps)
+    {
+        var document = new ProjectDocument { Images = [new ProjectImage { Path = "/x.jpg", Steps = steps.Select(MainViewModel.ToProject).ToList() }] };
+        var path = Path.Combine(Path.GetTempPath(), $"ic-schritte-{Guid.NewGuid():N}{ProjectFile.Extension}");
+        try
+        {
+            ProjectFile.Write(path, document);
+            return ProjectFile.Read(path);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    private static void AssertSameStroke(BrushStroke expected, BrushStroke actual)
+    {
+        Assert.Equal(expected.Points, actual.Points);
+        Assert.Equal((expected.Radius, expected.Keep, expected.Strength, expected.Hardness, expected.Layer),
+            (actual.Radius, actual.Keep, actual.Strength, actual.Hardness, actual.Layer));
+    }
+
+    [Fact]
+    public void AiStep_WithRenderedLookAndGeometry_SurvivesSavingAndReading()
+    {
+        var look = new MainViewModel.Look(0.3, new Adjustments(Brightness: 12, Contrast: -8, Tint: Tint.Color, TintHue: 200, Dehaze: 35,
+            DehazePasses: 6, WbNeutral: new WbSample(0.4, 0.5, 0.6, 3), MatchLimit: 80, MaskAmount: 20), 0.8, 1.6, 4000, 0.2);
+        var recipe = new GeometryRecipe(Angle: 2.5, Crop: new RelRect(0.1, 0.2, 0.5, 0.6), Turns: 1, Flip: true);
+        var spec = new AiStepSpec("codeformer", new AiBlend(0.8, 0.3, 0.2, 0.1, 1.5), true, 0.6, 1, true, look, 1800, recipe,
+            GeometryStages.All & ~GeometryStages.Crop);
+        var saved = new SavedStep(ImageStepKind.Ai, "KI: CodeFormer", "Stärke 80 %", "Haut 30 %", spec);
+
+        var read = MainViewModel.FromProject(RoundTrip([saved]).Images[0].Steps![0]);
+
+        Assert.Equal((saved.Kind, saved.Label, saved.Detail, saved.SkinDetail), (read.Kind, read.Label, read.Detail, read.SkinDetail));
+        var back = Assert.IsType<AiStepSpec>(read.Spec);
+        Assert.Equal(spec, back);   // records: blend, look with adjustments, recipe and stages compared by value
+    }
+
+    [Fact]
+    public void RemovalAndBackground_SurviveSavingAndReading()
+    {
+        var retouch = new SavedStep(ImageStepKind.Retouch, "Entfernt", "MI-GAN", null, new RetouchStepSpec("migan", [Stroke]));
+        var background = new SavedStep(ImageStepKind.Background, "Hintergrund unscharf", "BiRefNet · 40 %", null,
+            new BackgroundStepSpec("birefnet-lite", new SourceRect(5, 6, 700, 500), [Stroke, Stroke with { Keep = false, Layer = 0 }],
+                BackgroundMode.Blur, 0.4));
+
+        var read = RoundTrip([retouch, background]).Images[0].Steps!.Select(MainViewModel.FromProject).ToList();
+
+        var r = Assert.IsType<RetouchStepSpec>(read[0].Spec);
+        Assert.Equal("migan", r.ModelId);
+        AssertSameStroke(Stroke, Assert.Single(r.Strokes));
+        var b = Assert.IsType<BackgroundStepSpec>(read[1].Spec);
+        var expected = (BackgroundStepSpec)background.Spec;
+        Assert.Equal((expected.ModelId, expected.Region, expected.Mode, expected.Blur), (b.ModelId, b.Region, b.Mode, b.Blur));
+        Assert.Equal(2, b.Strokes.Count);
+        AssertSameStroke(expected.Strokes[1], b.Strokes[1]);
+        Assert.Equal(("Hintergrund unscharf", "BiRefNet · 40 %"), (read[1].Label, read[1].Detail));
+    }
+
+    [Fact]
+    public void Chain_ResolvesApplySelection_AsTheImageWasComputed()
+    {
+        var ai = new AiStepSpec("codeformer", new AiBlend(1, 0.3, 0.2, 0.1), true, 0.6, 0, false, null, 1000, GeometryRecipe.None, GeometryStages.All);
+        var r1 = new RetouchStepSpec("migan", [Stroke]);
+        var r2 = new RetouchStepSpec("lama", [Stroke]);
+        var bg = new BackgroundStepSpec("birefnet-lite", new SourceRect(0, 0, 10, 10), [], BackgroundMode.Transparent, 0);
+        (ImageStepKind, string, string?, string?, StepSpec?) Step(ImageStepKind kind, StepSpec spec) => (kind, kind.ToString(), null, kind == ImageStepKind.Ai ? "Haut" : null, spec);
+
+        // AI, removal, background; then "Apply selection" with removal and Skin & details switched off; then another removal,
+        // taken out again by a second "Apply selection" (steps before the first one are part of the image for good)
+        var chain = StepChain.Flatten(
+        [
+            Step(ImageStepKind.Ai, ai), Step(ImageStepKind.Retouch, r1), Step(ImageStepKind.Background, bg),
+            (ImageStepKind.Applied, "Auswahl angewendet", null, null, new AppliedStepSpec([ImageStepKind.Retouch], Plain: true)),
+            Step(ImageStepKind.Retouch, r2),
+            (ImageStepKind.Applied, "Auswahl angewendet", null, null, new AppliedStepSpec([ImageStepKind.Retouch, ImageStepKind.Background], Plain: false)),
+        ]);
+
+        Assert.NotNull(chain);
+        Assert.Equal([ImageStepKind.Ai, ImageStepKind.Background], chain!.Select(s => s.Kind));
+        Assert.Equal(ai.WithoutDetails(), chain[0].Spec);   // AI stayed, without Skin & details
+        Assert.Null(chain[0].SkinDetail);
+        Assert.Same(bg, chain[1].Spec);                       // made permanent by the first "Apply selection"
+    }
+
+    [Fact]
+    public void Chain_WithAStepWithoutDescription_CannotBeSaved() =>
+        Assert.Null(StepChain.Flatten([(ImageStepKind.Ai, "KI", null, null, null)]));
+
+    [Fact]
+    public void DamagedSteps_GiveAMessage()
+    {
+        Assert.Throws<ProjectFileException>(() => MainViewModel.FromProject(new ProjectStep { Kind = ImageStepKind.Crop, Model = "x" }));
+        Assert.Throws<ProjectFileException>(() => MainViewModel.FromProject(new ProjectStep { Kind = ImageStepKind.Ai, Model = "" }));
+        Assert.Throws<ProjectFileException>(() => MainViewModel.FromProject(new ProjectStep
+        {
+            Kind = ImageStepKind.Ai, Model = "allround", Blend = new ProjectBlend { Strength = double.NaN },
+        }));
+        Assert.Throws<ProjectFileException>(() => MainViewModel.FromProject(new ProjectStep
+        {
+            Kind = ImageStepKind.Retouch, Model = "migan", Strokes = [new ProjectStroke { Points = "kein base64!", Radius = 3 }],
+        }));
+        Assert.Throws<ProjectFileException>(() => MainViewModel.FromProject(new ProjectStep
+        {
+            Kind = ImageStepKind.Retouch, Model = "migan", Strokes = [new ProjectStroke { Points = ProjectFile.Pack([1f, 2f, 3f]), Radius = 3 }],
+        }));
+        Assert.Throws<ProjectFileException>(() => MainViewModel.FromProject(new ProjectStep { Kind = ImageStepKind.Background, Model = "birefnet-lite" }));
+    }
+
+    [Fact]
+    public void UnknownModel_IsReadAndReportedLaterAsMissing()
+    {
+        // A model of a later version is not damage: the step is kept, and the program names it as missing
+        var read = MainViewModel.FromProject(new ProjectStep { Kind = ImageStepKind.Retouch, Model = "kommt-noch", Strokes = [] });
+        Assert.Equal("kommt-noch", Assert.IsType<RetouchStepSpec>(read.Spec).ModelId);
+    }
+}

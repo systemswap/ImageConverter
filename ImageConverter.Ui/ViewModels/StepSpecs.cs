@@ -1,0 +1,102 @@
+using System.Collections.Generic;
+using System.Linq;
+using ImageConverter.Core.Ai;
+using ImageConverter.Core.Ai.Upscale;
+using ImageConverter.Core.Imaging;
+
+namespace ImageConverter.ViewModels;
+
+/// <summary>
+/// What an image step that changes the pixels computed, in a form that can be saved in a project file and computed again
+/// on another session's image (<see cref="MainViewModel.ImageStep.Spec"/>).
+/// </summary>
+internal abstract record StepSpec;
+
+/// <summary>AI enhancement or face restoration.</summary>
+/// <param name="ModelId">Identifier of the model (<see cref="AiModelCatalog"/>).</param>
+/// <param name="Blend">Strength, skin, folds and grain as they went into the image.</param>
+/// <param name="Details">Whether the result has a "Skin &amp; details" part that can be switched off.</param>
+/// <param name="Fidelity">Face models: fidelity, 0…1.</param>
+/// <param name="Turns">Quarter turns the model got the image in (faces upright).</param>
+/// <param name="Flip">Whether the model got the image flipped.</param>
+/// <param name="Baked">Look rendered into the image before the model ("Erst Einstellungen"); null for none.</param>
+/// <param name="ShownWidth">Width of the displayed image when the look was rendered in (sharpening radius).</param>
+/// <param name="Recipe">Geometry the image was displayed with: only faces visible in it are restored.</param>
+/// <param name="Stages">Geometry stages that were switched on.</param>
+internal sealed record AiStepSpec(string ModelId, AiBlend Blend, bool Details, double Fidelity, int Turns, bool Flip,
+    MainViewModel.Look? Baked, int ShownWidth, GeometryRecipe Recipe, GeometryStages Stages) : StepSpec
+{
+    /// <summary>The same step without "Skin &amp; details".</summary>
+    public AiStepSpec WithoutDetails() => this with { Blend = Blend with { Texture = 0, Folds = 0, Grain = 0 }, Details = false };
+}
+
+/// <summary>Removal of marked spots.</summary>
+/// <param name="ModelId">Identifier of the inpainting model.</param>
+/// <param name="Strokes">The marking in pixels of the pixel image (before geometry).</param>
+internal sealed record RetouchStepSpec(string ModelId, IReadOnlyList<BrushStroke> Strokes) : StepSpec;
+
+/// <summary>Background removed or blurred.</summary>
+/// <param name="ModelId">Identifier of the model the user chose (resolved again when computing).</param>
+/// <param name="Region">Area of the pixel image the subject was detected in (the displayed part).</param>
+/// <param name="Strokes">Corrections with the red and green brush, in pixels of the pixel image.</param>
+/// <param name="Mode">Transparent or blurred.</param>
+/// <param name="Blur">Strength of the blur, 0…1.</param>
+internal sealed record BackgroundStepSpec(string ModelId, SourceRect Region, IReadOnlyList<BrushStroke> Strokes,
+    BackgroundMode Mode, double Blur) : StepSpec;
+
+/// <summary>"Apply selection" on the pixel image: the image steps switched off at that time were taken out.</summary>
+/// <param name="Skip">Kinds of step taken out (AI, removal, background).</param>
+/// <param name="Plain">The last AI step stayed without "Skin &amp; details".</param>
+internal sealed record AppliedStepSpec(IReadOnlyList<ImageStepKind> Skip, bool Plain) : StepSpec;
+
+/// <summary>A step of a project file: its entry in the "Edits" list and what it computes.</summary>
+/// <param name="Kind">Kind of step (AI, removal, background).</param>
+/// <param name="Label">Name in the "Edits" list.</param>
+/// <param name="Detail">Short info for the list; null for none.</param>
+/// <param name="SkinDetail">AI with "Skin &amp; details": short info on it; null for none.</param>
+/// <param name="Spec">What it computes.</param>
+internal sealed record SavedStep(ImageStepKind Kind, string Label, string? Detail, string? SkinDetail, StepSpec Spec);
+
+/// <summary>Turns the image steps of an image into a chain that can be computed again from the original.</summary>
+internal static class StepChain
+{
+    /// <summary>
+    /// The steps that, computed one after another from the original, give the current pixel image: "Apply selection" is
+    /// resolved (the kinds it took out are dropped since the previous one, the last AI may stay without "Skin &amp;
+    /// details"), just as the image was computed then.
+    /// </summary>
+    /// <param name="live">The steps the image still contains, oldest first (each one computed from the result of the one before).</param>
+    /// <returns>The chain; null if a step has no description (it cannot be saved).</returns>
+    public static List<SavedStep>? Flatten(IEnumerable<(ImageStepKind Kind, string Label, string? Detail, string? SkinDetail, StepSpec? Spec)> live)
+    {
+        var chain = new List<SavedStep>();
+        var since = 0;   // steps before an "Apply selection" are part of the image for good
+        foreach (var (kind, label, detail, skin, spec) in live)
+        {
+            switch (spec)
+            {
+                case null:
+                    return null;
+                case AppliedStepSpec applied:
+                {
+                    var tail = chain.Skip(since).ToList();
+                    chain.RemoveRange(since, chain.Count - since);
+                    var plainAt = applied.Plain && !applied.Skip.Contains(ImageStepKind.Ai) ? tail.FindLastIndex(t => t.Kind == ImageStepKind.Ai) : -1;
+                    for (var i = 0; i < tail.Count; i++)
+                    {
+                        if (applied.Skip.Contains(tail[i].Kind)) continue;
+                        chain.Add(i == plainAt && tail[i].Spec is AiStepSpec ai
+                            ? tail[i] with { Spec = ai.WithoutDetails(), SkinDetail = null }
+                            : tail[i]);
+                    }
+                    since = chain.Count;
+                    break;
+                }
+                default:
+                    chain.Add(new SavedStep(kind, label, detail, skin, spec));
+                    break;
+            }
+        }
+        return chain;
+    }
+}

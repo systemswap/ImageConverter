@@ -109,6 +109,12 @@ public partial class MainViewModel
         /// <summary>Removal: the strokes it removed (in the displayed image); a new attempt starts from <see cref="Base"/>
         /// only while the marking still begins with them.</summary>
         public IReadOnlyList<Core.Ai.BrushStroke>? Strokes { get; init; }
+
+        /// <summary>
+        /// AI, removal, background, "Apply selection" on the pixel image: what the step computed, for the project file
+        /// (<see cref="StepChain"/>); null for steps kept in the recipe.
+        /// </summary>
+        public StepSpec? Spec { get; init; }
     }
 
     /// <summary>Repeats an image step on another input.</summary>
@@ -876,7 +882,7 @@ public partial class MainViewModel
             var last = v.Steps[v.PlainAt].Step!;
             step = new ImageStep(ImageStepKind.Ai, last.Label, last.Detail, last.Replay is { } r ? (input, _, ct) => r(input, true, ct) : null)
             {
-                Base = last.Base, Baked = last.Baked,
+                Base = last.Base, Baked = last.Baked, Spec = (last.Spec as AiStepSpec)?.WithoutDetails(),
             };
         }
         else
@@ -887,7 +893,10 @@ public partial class MainViewModel
             if ((v.Variant & EditSteps.SkinDetails) != 0) parts.Add(Tr.T("ohne Haut & Details"));
             if ((v.Variant & EditSteps.Retouch) != 0) parts.Add(Tr.T("ohne Entfernen"));
             if ((v.Variant & EditSteps.Background) != 0) parts.Add(Tr.T("ohne Hintergrund-Schritt"));
-            step = new ImageStep(ImageStepKind.Applied, Tr.T("Auswahl angewendet"), string.Join(", ", parts), null);
+            step = new ImageStep(ImageStepKind.Applied, Tr.T("Auswahl angewendet"), string.Join(", ", parts), null)
+            {
+                Spec = new AppliedStepSpec(v.Skip.ToList(), v.PlainAt >= 0),
+            };
         }
         return await ApplyEditAsync(_ => copy, settingsAfter, step, recipeAfter);
     }

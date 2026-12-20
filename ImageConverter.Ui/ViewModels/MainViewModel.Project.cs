@@ -53,12 +53,15 @@ public partial class MainViewModel
 
         try
         {
-            var document = BuildProject(paths, target);
+            var document = BuildProject(paths, target, out var incomplete);
             await Task.Run(() => ProjectFile.Write(target, document));
-            var withoutAi = paths.Count(HasPixelSteps);
             ErrorMessage = null;
-            StatusMessage = Tr.T("Projektdatei gespeichert: {0}", Path.GetFileName(target))
-                            + (withoutAi > 0 ? "  ·  " + Tr.T("KI-Schritte (Verbessern, Gesichter, Entfernen, Hintergrund) sind noch nicht enthalten.") : "");
+            StatusMessage = Tr.T("Projektdatei gespeichert: {0}", Path.GetFileName(target)) + incomplete switch
+            {
+                0 => "",
+                1 => "  ·  " + Tr.T("Bei 1 Bild ließen sich die KI-Schritte nicht speichern."),
+                _ => "  ·  " + Tr.T("Bei {0} Bildern ließen sich die KI-Schritte nicht speichern.", incomplete),
+            };
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -89,20 +92,20 @@ public partial class MainViewModel
         await LoadProjectAsync(document, file);
     }
 
-    /// <summary>Whether a file has image steps that are not in a project file yet (AI, removal, background).</summary>
-    private bool HasPixelSteps(string path) =>
-        ImageStepsOf(path).Any(s => s.Step?.Kind is ImageStepKind.Ai or ImageStepKind.Retouch or ImageStepKind.Background or ImageStepKind.Applied);
-
     // ------------------------------------------------------------ Saving
 
     /// <summary>The project contents for the given images.</summary>
     /// <param name="paths">Images to save, in their order.</param>
     /// <param name="target">Path of the project file (for the relative paths).</param>
-    internal ProjectDocument BuildProject(IReadOnlyList<string> paths, string target)
+    /// <param name="incomplete">Number of images whose AI steps could not be described (saved without them).</param>
+    internal ProjectDocument BuildProject(IReadOnlyList<string> paths, string target, out int incomplete)
     {
         var folder = Path.GetDirectoryName(Path.GetFullPath(target)) ?? "";
+        var missing = 0;
         var images = paths.Select(path =>
         {
+            var steps = SavedStepsOf(path, out var complete);
+            if (!complete) missing++;
             var settings = path == CurrentPath ? CaptureSettings()
                 : !ApplyToAll && _fileSettings.TryGetValue(path, out var own) ? own
                 : !ApplyToAll && _individualTemplate is { } template ? template
@@ -118,8 +121,10 @@ public partial class MainViewModel
                 Settings = ToProject(settings),
                 Frame = _frames.TryGetValue(path, out var f) ? new ProjectFrame { X = f.X, Y = f.Y, W = f.W, H = f.H, Radius = f.Radius } : null,
                 Geometry = recipe.IsNone ? null : ToProject(recipe),
+                Steps = steps.Count == 0 ? null : steps.Select(ToProject).ToList(),
             };
         }).ToList();
+        incomplete = missing;
         return new ProjectDocument
         {
             SameSettingsForAll = ApplyToAll,
@@ -290,10 +295,12 @@ public partial class MainViewModel
 
         SettingsState[] states;
         GeometryRecipe[] recipes;
+        List<SavedStep>[] steps;
         try
         {
             states = found.Select(f => FromProject(f.Image.Settings)).ToArray();
             recipes = found.Select(f => FromProject(f.Image.Geometry)).ToArray();
+            steps = found.Select(f => (f.Image.Steps ?? []).Select(FromProject).ToList()).ToArray();
         }
         catch (ProjectFileException e)
         {
@@ -301,56 +308,63 @@ public partial class MainViewModel
             return;
         }
 
-        await OpenAsync(found.Select(f => f.Path), withFolder: false);
-        if (_files.Count == 0) return;
-
-        // Project data onto the opened images; no undo steps for it
-        using (SuppressHistory()) ApplyToAll = document.SameSettingsForAll;
-        _fileSettings.Clear();
-        _frames.Clear();
-        _projectRecipes.Clear();
-        for (var i = 0; i < found.Count; i++)
+        _openingProject = true;   // the images shown while opening compute their AI steps only at the end
+        try
         {
-            var path = found[i].Path;
-            if (found[i].Image.Frame is { } f && f.W > 0 && f.H > 0)
-                _frames[path] = new ImageFrame(Math.Clamp(f.X, 0, 1), Math.Clamp(f.Y, 0, 1), Math.Clamp(f.W, 0, 1), Math.Clamp(f.H, 0, 1), Math.Max(0, f.Radius));
-            if (!recipes[i].IsNone)
+            await OpenAsync(found.Select(f => f.Path), withFolder: false);
+            if (_files.Count == 0) return;
+
+            // Project data onto the opened images; no undo steps for it
+            using (SuppressHistory()) ApplyToAll = document.SameSettingsForAll;
+            _fileSettings.Clear();
+            _frames.Clear();
+            _projectRecipes.Clear();
+            _projectSteps.Clear();
+            _projectStepsDeclined.Clear();
+            for (var i = 0; i < found.Count; i++)
             {
-                if (_histories.TryGetValue(path, out var h)) h.Recipe = recipes[i];
-                else _projectRecipes[path] = recipes[i];
+                var path = found[i].Path;
+                if (found[i].Image.Frame is { } f && f.W > 0 && f.H > 0)
+                    _frames[path] = new ImageFrame(Math.Clamp(f.X, 0, 1), Math.Clamp(f.Y, 0, 1), Math.Clamp(f.W, 0, 1), Math.Clamp(f.H, 0, 1), Math.Max(0, f.Radius));
+                if (!recipes[i].IsNone)
+                {
+                    if (_histories.TryGetValue(path, out var h)) h.Recipe = recipes[i];
+                    else _projectRecipes[path] = recipes[i];
+                }
+                if (steps[i].Count > 0) _projectSteps[path] = steps[i];
+                if (!document.SameSettingsForAll) _fileSettings[path] = states[i];
             }
-            if (!document.SameSettingsForAll) _fileSettings[path] = states[i];
+
+            var current = Math.Clamp(found.FindIndex(f => ReferenceEquals(f.Image, document.Images.ElementAtOrDefault(document.Current))), 0, found.Count - 1);
+            if (!document.SameSettingsForAll) _individualTemplate = states[current];
+
+            // Show the image of the project afresh: the image opened first does not keep its start state
+            _fileIndex = -1;
+            _history = null;
+            await ShowFileAsync(_files.IndexOf(found[current].Path));
+            if (document.SameSettingsForAll) ApplySettings(WithStoredFrame(states[current]));
+
+            _undo.Clear();
+            _redo.Clear();
+            ResetHistoryBaseline();
+            NotifyUndoRedo();
+            RequestEditRows();
+            RequestEstimate();
+        }
+        finally
+        {
+            _openingProject = false;
         }
 
-        var current = Math.Clamp(found.FindIndex(f => ReferenceEquals(f.Image, document.Images.ElementAtOrDefault(document.Current))), 0, found.Count - 1);
-        if (!document.SameSettingsForAll) _individualTemplate = states[current];
-
-        // Show the image of the project afresh: the image opened first does not keep its start state
-        _fileIndex = -1;
-        _history = null;
-        await ShowFileAsync(_files.IndexOf(found[current].Path));
-        if (document.SameSettingsForAll) ApplySettings(WithStoredFrame(states[current]));
-
-        _undo.Clear();
-        _redo.Clear();
-        ResetHistoryBaseline();
-        NotifyUndoRedo();
-        RequestEditRows();
-        RequestEstimate();
-        StatusMessage = Tr.T("Projektdatei geöffnet: {0}", Path.GetFileName(file));
-        ErrorMessage = missing.Count == 0 ? null
-            : Tr.T("Nicht gefunden: {0}", string.Join(", ", missing.Take(5)) + (missing.Count > 5 ? " …" : ""));
-    }
-
-    /// <summary>Applies the geometry of an imported project to an image that is loaded only for export or printing.</summary>
-    /// <param name="path">Path of the image.</param>
-    /// <param name="loaded">The freshly loaded pixel image; disposed when replaced.</param>
-    /// <returns>The image with its geometry (a new one if there is any), otherwise <paramref name="loaded"/>.</returns>
-    private MagickImage WithProjectGeometry(string path, MagickImage loaded)
-    {
-        if (!_projectRecipes.TryGetValue(path, out var recipe)) return loaded;
-        if (recipe.Apply(loaded, StagesShown(HiddenFor(path))) is not { } shaped || ReferenceEquals(shaped, loaded)) return loaded;
-        loaded.Dispose();
-        return shaped;
+        var models = _projectSteps.Values.SelectMany(s => s).Select(s => MissingModel(s.Spec)).OfType<string>().Distinct().ToList();
+        StatusMessage = Tr.T("Projektdatei geöffnet: {0}", Path.GetFileName(file))
+                        + (_projectSteps.Count > 0 ? "  ·  " + Tr.T("KI-Schritte werden neu gerechnet, sobald ein Bild angezeigt wird.") : "");
+        var problems = new List<string>();
+        if (missing.Count > 0) problems.Add(Tr.T("Nicht gefunden: {0}", string.Join(", ", missing.Take(5)) + (missing.Count > 5 ? " …" : "")));
+        if (models.Count > 0)
+            problems.Add(Tr.T("Für die KI-Schritte fehlen Modelle: {0} – bitte in den Einstellungen herunterladen. Bis dahin zeigt und exportiert das Programm die Bilder ohne diese Schritte.",
+                string.Join(", ", models)));
+        ErrorMessage = problems.Count == 0 ? null : string.Join("  ·  ", problems);
+        await ComputeProjectStepsAsync();
     }
 }

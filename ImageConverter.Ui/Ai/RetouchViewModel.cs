@@ -200,14 +200,12 @@ public partial class RetouchViewModel : ViewModelBase, IBrushTool
         var progress = new Progress<double>(f => _ai.ShowActivity(Tr.T("Entfernen · {0:0} %", f * 100), f * 100, CancelCommand));
         try
         {
-            // The same removal on another image (an earlier step switched off): same marking, same model (No. 102)
-            MainViewModel.StepReplay replay = (input, _, ct) =>
-                Inpainter.Run(input, strokes, new OnnxInpaintModel(_ai.Sessions.Get(model, path), model), null, ct);
-            var result = await _main.ApplyRetouchAsync(_ =>
-            {
-                var session = _ai.Sessions.Get(model, path);
-                return Inpainter.Run(start, strokes, new OnnxInpaintModel(session, model), progress, cts.Token);
-            }, Tr.T(model.Name), start, again, marking, replay, current);
+            // The same removal on another image (an earlier step switched off, or from a project file): same marking, same
+            // model (No. 102)
+            var spec = new RetouchStepSpec(model.Id, strokes);
+            MainViewModel.StepReplay replay = (input, _, ct) => Compute(spec, input, ct);
+            var result = await _main.ApplyRetouchAsync(_ => Compute(spec, start, cts.Token, progress),
+                Tr.T(model.Name), start, again, marking, replay, spec, current);
 
             if (result is not null)
             {
@@ -235,6 +233,24 @@ public partial class RetouchViewModel : ViewModelBase, IBrushTool
 
     [RelayCommand(CanExecute = nameof(IsRunning))]
     private void Cancel() => _runCts?.Cancel();
+
+    /// <summary>Computes a removal on an image (also a step from a project file or with an earlier step switched off).</summary>
+    /// <param name="spec">Model and marking in pixels of the pixel image.</param>
+    /// <param name="input">Image to compute from; not modified.</param>
+    /// <param name="ct">Cancels the computation.</param>
+    /// <param name="progress">Progress 0…1; null for none.</param>
+    /// <returns>A new image owned by the caller.</returns>
+    /// <exception cref="InvalidOperationException">The model is not installed.</exception>
+    internal MagickImage Compute(RetouchStepSpec spec, MagickImage input, CancellationToken ct, IProgress<double>? progress = null)
+    {
+        var model = AiModelCatalog.Find(spec.ModelId) ?? throw new InvalidOperationException(Tr.T("Das Modell „{0}“ fehlt.", spec.ModelId));
+        var path = _ai.Store.PathOf(model) ?? throw new InvalidOperationException(Tr.T("Das Modell „{0}“ fehlt.", Tr.T(model.Name)));
+        return Inpainter.Run(input, spec.Strokes, new OnnxInpaintModel(_ai.Sessions.Get(model, path), model), progress, ct);
+    }
+
+    /// <summary>The name of the model a removal needs if it is not installed; null if it is there.</summary>
+    internal string? MissingModel(RetouchStepSpec spec) =>
+        AiModelCatalog.Find(spec.ModelId) is not { } model ? spec.ModelId : _ai.Store.IsInstalled(model) ? null : Tr.T(model.Name);
 
     /// <summary>Maps a stroke from the displayed image to the pixel image: points and radius (the radius varies by position when the image is dewarped).</summary>
     private BrushStroke ToPixels(BrushStroke s)

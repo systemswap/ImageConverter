@@ -471,23 +471,35 @@ Gesichtsmodell? Gewicht der PiSA-Regler (λpix/λsem kosten einen zweiten UNet-L
 
 ---
 
-### P. Projektdatei (Teil A umgesetzt in 0.12.31 beta)
+### P. Projektdatei (umgesetzt in 0.12.31 beta, KI-Schritte in 0.12.33 beta)
 
 - Unten links „PROJEKTDATEI“ mit „Speichern …“ und „Importieren …“ (gespiegelt zu Spenden/Drucken/Exportieren).
 - **Speichern:** bei mehreren Bildern die Frage „Alle geöffneten Bilder (n)“ oder „Nur das angezeigte Bild“; jedes Bild mit
   seinen eigenen Einstellungen (alle Regler, Größe, DPI, Format, Ziel, KI-Vergrößern-Einstellungen, ausgeschaltete Schritte),
-  seiner Geometrie (Drehen, Spiegeln, Zuschnitt, Entzerren, Gewölbtes Blatt samt Gitter der KI-Begradigung) und seinem Rahmen,
-  dazu „Gleiche Einstellungen für alle Bilder“ und das angezeigte Bild.
+  seiner Geometrie (Drehen, Spiegeln, Zuschnitt, Entzerren, Gewölbtes Blatt samt Gitter der KI-Begradigung), seinem Rahmen und
+  seinen KI-Schritten (unten), dazu „Gleiche Einstellungen für alle Bilder“ und das angezeigte Bild.
 - **Importieren:** öffnet genau die Bilder der Datei (ersetzt die geöffneten, ohne die übrigen Bilder des Ordners), jedes mit
   seinen Einstellungen; kein Rückgängig-Schritt dafür. Bilder werden zuerst relativ zur Projektdatei gesucht (Ordner samt Datei
   verschoben), dann über den vollen Pfad; fehlende werden genannt. Geometrie noch nicht angezeigter Bilder gilt sofort für Export
   und Druck.
 - **Format:** JSON (`.icproj`, `ProjectFile`), mit Formatname und Versionsnummer; Felder einer späteren Fassung werden
   übergangen, fehlende bekommen den Startwert; beschädigte, fremde oder neuere Dateien geben eine Meldung.
-- **Teil B (offen):** die angewendeten Bildschritte KI-Verbessern, Gesichter, Entfernen und Hintergrund. Sie liegen im
-  gemeinsamen Rückgängig-Verlauf und merken sich nur, wie sie rechnen; für die Datei bekommt jeder eine speicherbare
-  Beschreibung (Modell, Werte, Pinselstriche) und wird beim Importieren bei Bedarf neu gerechnet. Bis dahin sagt das Speichern,
-  dass sie fehlen.
+- **KI-Schritte** (KI-Verbessern und Gesichter, Entfernen, Hintergrund; „Auswahl angewendet“ auf dem Pixelbild): Die Pixel
+  stehen nicht in der Datei, sondern eine Beschreibung, aus der der Schritt neu gerechnet wird (`StepSpec` je Schritt, beim
+  Übernehmen gesetzt): Modell, Stärke/Haut/Falten/Korn, Gesichtstreue, Lage, vorher eingerechneter Look, Geometrie der Anzeige
+  (nur sichtbare Gesichter); Pinselstriche in Pixeln des Bildes; erkannter Bereich, Modus und Stärke beim Hintergrund.
+  - Beim Speichern wird die Kette so zusammengefasst, dass sie vom Original aus das heutige Bild ergibt (`StepChain.Flatten`):
+    „Auswahl angewendet“ lässt die damals ausgeschalteten Arten weg, die letzte KI bleibt ggf. ohne „Haut & Details“.
+  - Beim Importieren wird erst gerechnet, wenn ein Bild angezeigt wird (Hinweis über dem Bild, abbrechbar); danach liegen die
+    Schritte im Verlauf wie in der Sitzung, in der sie entstanden: Augen, Strg+Z und neue Versuche wirken. Sie stehen unter den
+    Schritten, die seit dem Öffnen gemacht wurden.
+  - Export und Druck eines noch nicht angezeigten Bildes rechnen die Schritte selbst (ausgeschaltete Arten weggelassen).
+    Vorschaubilder in den Listen von Export und Druck zeigen solche Bilder ohne die Schritte (die Größe stimmt; die Modelle
+    würden sonst schon fürs Vorschaubild minutenlang rechnen).
+  - Fehlt ein Modell, nennt der Import es; bis es geladen ist, zeigt und exportiert das Programm das Bild ohne seine Schritte,
+    und erneutes Speichern behält sie in der Datei.
+  - Geprüft: im echten Programm mit echten Modellen (Entfernen, Hintergrund, KI-Verbessern auf einem gedrehten Bild) –
+    nach dem Import pixelgleich, ebenso der Export eines nicht angezeigten Bildes.
 
 ## 2. Was ein einfacher Konverter noch braucht
 
