@@ -87,7 +87,7 @@ public static class ImageMetadataReader
         Add(MetadataSection.Location, Tr.T("Ort"),
         [
             Field(Tr.T("Koordinaten"), Coordinates(gps)),
-            Field(Tr.T("Höhe"), Altitude(gps)),
+            Field(Tr.T("Höhe über dem Meer"), Altitude(gps)),
             Field(Tr.T("Ort"), Join(Text(iptc, IptcDirectory.TagCity), Text(iptc, IptcDirectory.TagCountryOrPrimaryLocationName))),
         ]);
         Add(MetadataSection.Description, Tr.T("Urheber und Beschreibung"),

@@ -78,7 +78,7 @@ public class ImageMetadataTests : IDisposable
         Assert.Contains("48", coordinates);
         Assert.Contains("° N", coordinates);
         Assert.Contains("11", coordinates);
-        Assert.Equal("520 m", Value(m, MetadataSection.Location, "Höhe"));
+        Assert.Equal("520 m", Value(m, MetadataSection.Location, "Höhe über dem Meer"));
         Assert.Contains("Beispielstadt", Value(m, MetadataSection.Location, "Ort"));
 
         Assert.Equal("Erfundene Person", Value(m, MetadataSection.Description, "Urheber"));

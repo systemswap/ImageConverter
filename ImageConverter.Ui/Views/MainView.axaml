@@ -495,21 +495,23 @@
                                 </Button>
                             </Grid>
 
-                            <!-- Breite × Höhe mit Kette: zu = proportional, offen = frei -->
-                            <Grid Classes="row" ColumnDefinitions="76,*,Auto,*,Auto">
-                                <TextBlock Grid.Column="0" Classes="label" Text="{l:T 'Maße'}" />
-                                <NumericUpDown Grid.Column="1" Value="{Binding FieldWidth}"
+                            <!-- Breite × Höhe mit Kette: zu = proportional, offen = frei; darüber, welches Feld welches ist -->
+                            <Grid Classes="row" ColumnDefinitions="76,*,Auto,*,Auto" RowDefinitions="Auto,Auto">
+                                <TextBlock Grid.Row="0" Grid.Column="1" Classes="hint" Margin="2,0,0,2" Text="{l:T 'Breite'}" />
+                                <TextBlock Grid.Row="0" Grid.Column="3" Classes="hint" Margin="2,0,0,2" Text="{l:T 'Höhe'}" />
+                                <TextBlock Grid.Row="1" Grid.Column="0" Classes="label" VerticalAlignment="Center" Text="{l:T 'Maße'}" />
+                                <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding FieldWidth}"
                                                FormatString="{Binding SizeFormat}"
                                                Minimum="{Binding SizeMinimum}" Increment="1"
                                                Classes.derived="{Binding KeepAspectRatio}"
                                                Classes.leading="{Binding WidthIsLeading}" />
-                                <TextBlock Grid.Column="2" Classes="label" Text="×" Margin="7,0" />
-                                <NumericUpDown Grid.Column="3" Value="{Binding FieldHeight}"
+                                <TextBlock Grid.Row="1" Grid.Column="2" Classes="label" VerticalAlignment="Center" Text="×" Margin="7,0" />
+                                <NumericUpDown Grid.Row="1" Grid.Column="3" Value="{Binding FieldHeight}"
                                                FormatString="{Binding SizeFormat}"
                                                Minimum="{Binding SizeMinimum}" Increment="1"
                                                Classes.derived="{Binding KeepAspectRatio}"
                                                Classes.leading="{Binding !WidthIsLeading}" />
-                                <ToggleButton Grid.Column="4" Classes="chain" Margin="8,0,0,0"
+                                <ToggleButton Grid.Row="1" Grid.Column="4" Classes="chain" Margin="8,0,0,0"
                                               IsChecked="{Binding KeepAspectRatio}"
                                               ToolTip.Tip="{l:T 'Kette geschlossen: Seitenverhältnis bleibt, die zweite Kante rechnet sich mit. Kette offen: Breite und Höhe frei — das Bild wird gestaucht oder gestreckt.'}">
                                     <Panel Width="24" Height="24">
