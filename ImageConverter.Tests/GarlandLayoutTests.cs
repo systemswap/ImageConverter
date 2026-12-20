@@ -4,7 +4,10 @@ using ImageMagick;
 
 namespace ImageConverter.Tests;
 
-/// <summary>Garland print: all images at the same height, in their order, in rows, never rotated, with cutting lines.</summary>
+/// <summary>
+/// Garland print: all images at the same height or width (or each in its own size), in their order, in rows or columns,
+/// never rotated, with cutting lines.
+/// </summary>
 public class GarlandLayoutTests
 {
     private const double Eps = 1e-6;
@@ -12,8 +15,11 @@ public class GarlandLayoutTests
 
     /// <summary>A4 landscape, margin 8 mm, gap 4 mm: printable 281 × 194 mm.</summary>
     private static LayoutOptions Garland(double height = 60, int rows = 0, bool shrink = true,
-        PageOrientation orientation = PageOrientation.Landscape) =>
-        new(A4, orientation, 8, 4, AllowRotation: true, PackingMode.Garland, shrink, height, rows);
+        PageOrientation orientation = PageOrientation.Landscape, GarlandFit fit = GarlandFit.SameHeight, bool vertical = false) =>
+        new(A4, orientation, 8, 4, AllowRotation: true, PackingMode.Garland, shrink, height, rows, GarlandFit: fit, GarlandVertical: vertical);
+
+    /// <summary>Horizontal lines: their distance from the top edge.</summary>
+    private static IEnumerable<double> Ys(LayoutPage page) => page.CutLines!.Select(l => Math.Round(l.Y1, 6));
 
     /// <summary>Photos 4:3 in whatever print size: the garland scales them to its height anyway.</summary>
     private static List<PrintItem> Photos(int count, double w = 400, double h = 300) =>
@@ -52,7 +58,8 @@ public class GarlandLayoutTests
         Assert.NotNull(page.CutLines);
         var lines = page.CutLines!;
         Assert.Equal(4, lines.Count);
-        Assert.Equal([11 - 2, 71 + 2, 135 + 2, 199 + 2], lines.Select(l => Math.Round(l.Y, 6)));
+        Assert.Equal([11 - 2, 71 + 2, 135 + 2, 199 + 2], Ys(page));
+        Assert.All(lines, l => Assert.Equal(l.Y1, l.Y2, 6));
         Assert.All(lines, l => Assert.Equal(8, l.X1, 6));
         Assert.All(lines, l => Assert.Equal(297 - 8, l.X2, 6));
     }
@@ -78,7 +85,7 @@ public class GarlandLayoutTests
         Assert.Equal(8 + (194 - 150) / 2.0, p[0].Y, 6);                  // block centred: 30 mm
         Assert.Equal(p[0].Y + 90, p[3].Y, 6);                             // next row after 60 + 30
         Assert.Equal(p[0].X + 84, p[1].X, 6);                             // within the row still 4 mm
-        Assert.Equal([15, 105, 195], r.Pages[0].CutLines!.Select(l => Math.Round(l.Y, 6)));   // middle of the row gap
+        Assert.Equal([15, 105, 195], Ys(r.Pages[0]));   // middle of the row gap
 
         // Without a row gap of its own the rows are as far apart as the images
         var same = PrintLayout.Arrange(Photos(6), Garland()).Pages[0].Placements;
@@ -122,9 +129,9 @@ public class GarlandLayoutTests
     [Fact]
     public void OwnSizes_DifferentHeights_AlignedAtTheTop_RowAsHighAsItsHighestImage()
     {
-        // Height 0: each image in its own print size; 100 × 80, 60 × 40, 90 × 70 → one row (100 + 4 + 60 + 4 + 90 = 258)
+        // Each image in its own print size; 100 × 80, 60 × 40, 90 × 70 → one row (100 + 4 + 60 + 4 + 90 = 258)
         var items = new List<PrintItem> { new(1, 100, 80), new(2, 60, 40), new(3, 90, 70), new(4, 120, 100) };
-        var page = PrintLayout.Arrange(items, Garland(height: 0)).Pages[0];
+        var page = PrintLayout.Arrange(items, Garland(fit: GarlandFit.OwnSize)).Pages[0];
         var p = page.Placements;
 
         Assert.Equal([1, 2, 3, 4], p.Select(x => x.ItemId));
@@ -135,7 +142,64 @@ public class GarlandLayoutTests
         Assert.Equal(p[0].Y + 80 + 4, p[3].Y, 6);                         // next row below the highest image of the first
         // Block 80 + 4 + 100 = 184 in 194, centred; lines above, between and below
         Assert.Equal(8 + 5, p[0].Y, 6);
-        Assert.Equal([11, 95, 199], page.CutLines!.Select(l => Math.Round(l.Y, 6)));
+        Assert.Equal([11, 95, 199], Ys(page));
+    }
+
+    [Fact]
+    public void SameWidth_HeightsFollowTheAspectRatio_AlignedAtTheTop()
+    {
+        // 80 mm wide: 4:3 → 60 high, 3:4 → 106.67 high, 2:1 → 40 high; a row holds 3 (3 × 80 + 2 × 4 = 248 ≤ 281)
+        var items = new List<PrintItem> { new(1, 400, 300), new(2, 300, 400), new(3, 200, 100), new(4, 400, 300) };
+        var p = PrintLayout.Arrange(items, Garland(height: 80, fit: GarlandFit.SameWidth)).Pages[0].Placements;
+
+        Assert.Equal([1, 2, 3, 4], p.Select(x => x.ItemId));
+        Assert.All(p, x => Assert.Equal(80, x.Width, 6));
+        Assert.Equal([60, 106.666667, 40, 60], p.Select(x => Math.Round(x.Height, 6)));
+        Assert.Equal(p[0].Y, p[1].Y, 6);                                  // top-aligned
+        Assert.Equal(p[0].Y, p[2].Y, 6);
+        Assert.Equal(p[0].Y + 400 / 3.0 * 0.8 + 4, p[3].Y, 6);            // next row below the highest image
+    }
+
+    [Fact]
+    public void Columns_TopToBottom_ThenLeftToRight_WithVerticalCutLines()
+    {
+        // Portrait A4 (printable 194 × 281), columns of photos 80 mm wide (same width) → 60 mm high: 4 per column
+        // (4 × 60 + 3 × 4 = 252 ≤ 281), 2 columns per sheet (80 + 4 + 80 = 164 ≤ 194)
+        var r = PrintLayout.Arrange(Photos(10), Garland(height: 80, fit: GarlandFit.SameWidth, vertical: true,
+            orientation: PageOrientation.Portrait));
+
+        Assert.Equal(2, r.Pages.Count);
+        var p = r.Pages[0].Placements;
+        Assert.Equal(8, p.Count);
+        Assert.Equal(Enumerable.Range(1, 8), p.Select(x => x.ItemId));
+        Assert.All(p, x => Assert.False(x.Rotated));
+        Assert.All(p, x => Assert.Equal((80, 60), (Math.Round(x.Width, 6), Math.Round(x.Height, 6))));
+        Assert.Equal(p[0].X, p[3].X, 6);                                  // first column: images 1–4 one below the other
+        Assert.Equal(p[0].Y + 64, p[1].Y, 6);
+        Assert.Equal(p[0].X + 84, p[4].X, 6);                             // second column to the right
+        Assert.Equal(p[0].Y, p[4].Y, 6);
+        // Centred: columns 164 in 194 → 15 mm extra on the left; column 252 in 281 → 14.5 mm extra at the top
+        Assert.Equal(8 + 15, p[0].X, 6);
+        Assert.Equal(8 + 14.5, p[0].Y, 6);
+
+        // Vertical lines left and right of every column, across the printable height, in the middle of the gap
+        var lines = r.Pages[0].CutLines!;
+        Assert.Equal([21, 105, 189], lines.Select(l => Math.Round(l.X1, 6)));
+        Assert.All(lines, l => Assert.Equal(l.X1, l.X2, 6));
+        Assert.All(lines, l => Assert.Equal((8, 297 - 8), (Math.Round(l.Y1, 6), Math.Round(l.Y2, 6))));
+    }
+
+    [Fact]
+    public void Columns_SameHeight_OwnColumnWidth_AlignedAtTheLeft()
+    {
+        // 50 mm high in columns: 4:3 → 66.67 wide, 2:1 → 100 wide; a column is as wide as its widest image
+        var items = new List<PrintItem> { new(1, 400, 300), new(2, 200, 100), new(3, 400, 300), new(4, 400, 300), new(5, 400, 300) };
+        var p = PrintLayout.Arrange(items, Garland(height: 50, fit: GarlandFit.SameHeight, vertical: true,
+            orientation: PageOrientation.Landscape, rows: 2)).Pages[0].Placements;
+
+        Assert.All(p, x => Assert.Equal(50, x.Height, 6));
+        Assert.Equal(p[0].X, p[1].X, 6);                                  // left-aligned in the column
+        Assert.Equal(p[0].X + 100 + 4, p[3].X, 6);                        // 194 high: 3 per column (3 × 50 + 2 × 4), next column after the widest
     }
 
     [Fact]

@@ -104,26 +104,32 @@
                                         <TextBlock TextWrapping="Wrap" FontWeight="SemiBold" Text="{l:T 'Ein Bild pro Seite'}" />
                                         <TextBlock TextWrapping="Wrap" Text="{l:T 'Jedes Bild mittig auf einem eigenen Blatt.'}" />
                                         <TextBlock TextWrapping="Wrap" FontWeight="SemiBold" Text="{l:T 'Girlande'}" />
-                                        <TextBlock TextWrapping="Wrap" Text="{l:T 'Bilder in ihrer Reihenfolge in Reihen nebeneinander, nie gedreht – alle gleich hoch oder jedes in seiner Größe. Liegt ein Rahmen auf einem Bild, wird nur sein Inhalt gedruckt.'}" />
+                                        <TextBlock TextWrapping="Wrap" Text="{l:T 'Bilder in ihrer Reihenfolge in Reihen oder Spalten, nie gedreht – alle gleich hoch, alle gleich breit oder jedes in seiner Größe. Liegt ein Rahmen auf einem Bild, wird nur sein Inhalt gedruckt.'}" />
                                     </StackPanel>
                                 </ToolTip.Tip>
                             </ComboBox>
 
-                            <!-- Girlande: gleiche Höhe für alle Bilder (oder jedes in seiner Größe) und Reihen pro Blatt -->
-                            <CheckBox IsVisible="{Binding IsGarland}" IsChecked="{Binding GarlandSameHeight}" Margin="0,0,0,6"
-                                      Content="{l:T 'Alle gleich hoch'}"
-                                      ToolTip.Tip="{l:T 'An: alle Bilder in der Höhe darunter. Aus: jedes Bild in der Druckgröße, die unter GRÖSSE eingestellt ist; die Bilder einer Reihe sitzen oben bündig.'}" />
-                            <Grid Classes="row" ColumnDefinitions="76,*,Auto" IsVisible="{Binding IsGarland}" IsEnabled="{Binding GarlandSameHeight}">
-                                <TextBlock Grid.Column="0" Classes="label" Text="{l:T 'Höhe'}" />
-                                <NumericUpDown Grid.Column="1" Value="{Binding GarlandHeightMm}" Minimum="5" Maximum="1000"
-                                               Increment="1" FormatString="0.#"
-                                               ToolTip.Tip="{l:T 'Höhe jedes Bildes. Die Breite ergibt sich aus dem Rahmen bzw. dem Seitenverhältnis des Bildes.'}" />
+                            <!-- Girlande: gleiche Höhe oder Breite (oder jedes in seiner Größe), Reihen oder Spalten, wie viele pro Blatt -->
+                            <Grid Classes="row" ColumnDefinitions="76,*" IsVisible="{Binding IsGarland}">
+                                <TextBlock Grid.Column="0" Classes="label" Text="{l:T 'Maß'}" />
+                                <ComboBox Classes="tr" Grid.Column="1" ItemsSource="{Binding FitChoices}" SelectedItem="{Binding GarlandFitChoice}"
+                                          ToolTip.Tip="{l:T 'Gleich hoch oder gleich breit: das andere Maß folgt dem Seitenverhältnis bzw. dem Rahmen. Jedes in seiner Größe: die Druckgröße, die unter GRÖSSE eingestellt ist; die Bilder einer Reihe sitzen oben bündig, die einer Spalte links bündig.'}" />
+                            </Grid>
+                            <Grid Classes="row" ColumnDefinitions="76,*,Auto" IsVisible="{Binding IsGarland}" IsEnabled="{Binding GarlandHasSize}">
+                                <TextBlock Grid.Column="0" Classes="label" Text="{Binding GarlandSizeLabel}" />
+                                <NumericUpDown Grid.Column="1" Value="{Binding GarlandSizeMm}" Minimum="5" Maximum="1000"
+                                               Increment="1" FormatString="0.#" ToolTip.Tip="{Binding GarlandSizeTip}" />
                                 <TextBlock Grid.Column="2" Classes="label" Text="mm" Margin="7,0,0,0" />
                             </Grid>
                             <Grid Classes="row" ColumnDefinitions="76,*" IsVisible="{Binding IsGarland}">
-                                <TextBlock Grid.Column="0" Classes="label" Text="{l:T 'Reihen'}" />
+                                <TextBlock Grid.Column="0" Classes="label" Text="{l:T 'Richtung'}" />
+                                <ComboBox Classes="tr" Grid.Column="1" ItemsSource="{Binding DirectionChoices}" SelectedItem="{Binding GarlandDirection}"
+                                          ToolTip.Tip="{l:T 'Reihen: Bilder von links nach rechts, die Reihen untereinander. Spalten: Bilder von oben nach unten, die Spalten nebeneinander.'}" />
+                            </Grid>
+                            <Grid Classes="row" ColumnDefinitions="76,*" IsVisible="{Binding IsGarland}">
+                                <TextBlock Grid.Column="0" Classes="label" Text="{Binding GarlandLinesLabel}" />
                                 <ComboBox Classes="tr" Grid.Column="1" ItemsSource="{Binding RowChoices}" SelectedItem="{Binding GarlandRows}"
-                                          ToolTip.Tip="{l:T 'Wie viele Reihen auf ein Blatt kommen. Eine einzelne Reihe sitzt in der Mitte des Blatts.'}" />
+                                          ToolTip.Tip="{Binding GarlandLinesTip}" />
                             </Grid>
                             <Grid Classes="row" ColumnDefinitions="76,*,Auto" IsVisible="{Binding IsNotGarland}">
                                 <TextBlock Grid.Column="0" Classes="label" Text="{l:T 'Abstand'}" />
@@ -135,15 +141,15 @@
                             <!-- Girlande: Abstand zwischen den Bildern einer Reihe und zwischen den Reihen getrennt -->
                             <Grid Classes="row" ColumnDefinitions="76,*,Auto,*,Auto" RowDefinitions="Auto,Auto" IsVisible="{Binding IsGarland}">
                                 <TextBlock Grid.Row="0" Grid.Column="1" Classes="hint" Margin="2,0,0,2" Text="{l:T 'Bilder'}" />
-                                <TextBlock Grid.Row="0" Grid.Column="3" Classes="hint" Margin="2,0,0,2" Text="{l:T 'Reihen'}" />
+                                <TextBlock Grid.Row="0" Grid.Column="3" Classes="hint" Margin="2,0,0,2" Text="{Binding GarlandLinesLabel}" />
                                 <TextBlock Grid.Row="1" Grid.Column="0" Classes="label" VerticalAlignment="Center" Text="{l:T 'Abstand'}" />
                                 <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding GapMm}" Minimum="0" Maximum="50"
                                                Increment="1" FormatString="0.#"
-                                               ToolTip.Tip="{l:T 'Platz zwischen den Bildern einer Reihe.'}" />
+                                               ToolTip.Tip="{Binding GarlandImageGapTip}" />
                                 <TextBlock Grid.Row="1" Grid.Column="2" Classes="label" VerticalAlignment="Center" Text="mm" Margin="5,0,8,0" />
                                 <NumericUpDown Grid.Row="1" Grid.Column="3" Value="{Binding GarlandRowGapMm}" Minimum="0" Maximum="200"
                                                Increment="1" FormatString="0.#"
-                                               ToolTip.Tip="{l:T 'Platz zwischen den Reihen. Die Schnittlinien liegen in seiner Mitte.'}" />
+                                               ToolTip.Tip="{Binding GarlandLineGapTip}" />
                                 <TextBlock Grid.Row="1" Grid.Column="4" Classes="label" VerticalAlignment="Center" Text="mm" Margin="5,0,0,0" />
                             </Grid>
                             <Grid Classes="row" ColumnDefinitions="76,*,Auto">
@@ -159,8 +165,8 @@
                                           ToolTip.Tip="{l:T 'Ein Bild darf quer liegen, wenn dadurch weniger Seiten nötig sind. Bei Gleichstand bleiben Fotos aufrecht.'}" />
                                 <CheckBox IsChecked="{Binding ShrinkToFit}" Content="{l:T 'Zu große Bilder verkleinern'}"
                                           ToolTip.Tip="{l:T 'Passt ein Bild nicht auf das Papier, wird es so weit verkleinert, dass es passt. Sonst wird es nicht gedruckt.'}" />
-                                <CheckBox IsChecked="{Binding GarlandLines}" IsVisible="{Binding IsGarland}" Content="{l:T 'Schnittlinien zwischen den Reihen'}"
-                                          ToolTip.Tip="{l:T 'Sehr dünne hellgraue Linien über den ganzen Druckbereich, über und unter jeder Reihe – zum Schneiden.'}" />
+                                <CheckBox IsChecked="{Binding GarlandLines}" IsVisible="{Binding IsGarland}" Content="{Binding GarlandCutLinesText}"
+                                          ToolTip.Tip="{Binding GarlandCutLinesTip}" />
                                 <CheckBox IsChecked="{Binding CutMarks}" IsVisible="{Binding IsNotGarland}" Content="{l:T 'Schnittmarken'}"
                                           ToolTip.Tip="{l:T 'Feine Eckmarken im Abstand zwischen den Bildern — zeigen, wo geschnitten wird, ohne ins Bild zu ragen.'}" />
                             </StackPanel>

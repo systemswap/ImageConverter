@@ -144,12 +144,12 @@ public static class PrintDocument
     /// <summary>Grey of the garland cutting lines (0–255): visible for the cutter, barely noticeable at the edge of a strip.</summary>
     internal const byte CutLineGrey = 185;
 
-    /// <summary>Garland: very thin light grey lines across the printable area, above and below every row.</summary>
+    /// <summary>Garland: very thin light grey lines across the printable area, on both sides of every row (column).</summary>
     private static void DrawCutLines(XGraphics gfx, IReadOnlyList<CutLine> lines)
     {
         var pen = new XPen(XColor.FromArgb(255, CutLineGrey, CutLineGrey, CutLineGrey), Pt(CutLineWidthMm));
         foreach (var l in lines)
-            gfx.DrawLine(pen, Pt(l.X1), Pt(l.Y), Pt(l.X2), Pt(l.Y));
+            gfx.DrawLine(pen, Pt(l.X1), Pt(l.Y1), Pt(l.X2), Pt(l.Y2));
     }
 
     /// <summary>

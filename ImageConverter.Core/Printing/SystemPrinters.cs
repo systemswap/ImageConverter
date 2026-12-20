@@ -305,7 +305,7 @@ public static class SystemPrinters
                 using var linePen = new Pen(Color.FromArgb(PrintDocument.CutLineGrey, PrintDocument.CutLineGrey, PrintDocument.CutLineGrey),
                     (float)PrintDocument.CutLineWidthMm);
                 foreach (var l in lines)
-                    g.DrawLine(linePen, (float)l.X1 - offX, (float)l.Y - offY, (float)l.X2 - offX, (float)l.Y - offY);
+                    g.DrawLine(linePen, (float)l.X1 - offX, (float)l.Y1 - offY, (float)l.X2 - offX, (float)l.Y2 - offY);
             }
             else if (cutMarks)
             {

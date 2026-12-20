@@ -105,7 +105,7 @@ public sealed class PrintPreview : Control
         {
             // Garland: lines across the printable area, as in the PDF
             foreach (var l in lines)
-                context.DrawLine(CutLinePen, Mm(l.X1, l.Y, 0, 0).TopLeft, Mm(l.X2, l.Y, 0, 0).TopLeft);
+                context.DrawLine(CutLinePen, Mm(l.X1, l.Y1, 0, 0).TopLeft, Mm(l.X2, l.Y2, 0, 0).TopLeft);
         }
         else if (CutMarks)
         {

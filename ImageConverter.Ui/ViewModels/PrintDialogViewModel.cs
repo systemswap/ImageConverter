@@ -70,8 +70,10 @@ public partial class PrintDialogViewModel : ViewModelBase
     internal static readonly string[] OrientationLabels = ["Automatisch", "Hochformat", "Querformat"];
     internal static readonly string[] ModeLabels = ["Mehrere pro Seite — schneidefreundlich", "Mehrere pro Seite — möglichst dicht", "Ein Bild pro Seite",
         GarlandLabel];
-    internal const string GarlandLabel = "Girlande — Bilder in Reihen";
+    internal const string GarlandLabel = "Girlande — Reihen oder Spalten";
     internal static readonly string[] RowLabels = ["So viele wie passen", "1", "2", "3", "4", "5", "6"];
+    internal static readonly string[] FitLabels = ["Alle gleich hoch", "Alle gleich breit", "Jedes in seiner Größe"];
+    internal static readonly string[] DirectionLabels = ["Reihen – waagerecht", "Spalten – senkrecht"];
 
     /// <summary>Garland: images are printed at least this sharp, because their size comes from the garland height.</summary>
     internal const int GarlandDpi = 300;
@@ -83,6 +85,8 @@ public partial class PrintDialogViewModel : ViewModelBase
     public IReadOnlyList<string> ColorModes => ColorModeLabels;
     public IReadOnlyList<string> DuplexModes => DuplexLabels;
     public IReadOnlyList<string> RowChoices => RowLabels;
+    public IReadOnlyList<string> FitChoices => FitLabels;
+    public IReadOnlyList<string> DirectionChoices => DirectionLabels;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(PrimaryButtonText), nameof(MarginHint), nameof(CopiesAvailable),
@@ -99,16 +103,53 @@ public partial class PrintDialogViewModel : ViewModelBase
     public bool IsGarland => SelectedMode == GarlandLabel;
     public bool IsNotGarland => !IsGarland;
 
-    /// <summary>Garland: all images at the same height; otherwise each in the print size set under "Size".</summary>
-    [ObservableProperty] public partial bool GarlandSameHeight { get; set; } = true;
+    /// <summary>Garland: all images at the same height, at the same width, or each in the print size set under "Size".</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(GarlandHasSize), nameof(GarlandSizeLabel), nameof(GarlandSizeTip))]
+    public partial string GarlandFitChoice { get; set; } = FitLabels[0];
 
-    /// <summary>Garland: height of every image in millimetres (with <see cref="GarlandSameHeight"/>).</summary>
-    [ObservableProperty] public partial decimal GarlandHeightMm { get; set; } = 60;
+    private GarlandFit Fit => Array.IndexOf(FitLabels, GarlandFitChoice) switch
+    {
+        1 => GarlandFit.SameWidth,
+        2 => GarlandFit.OwnSize,
+        _ => GarlandFit.SameHeight,
+    };
 
-    /// <summary>Garland: rows per sheet ("So viele wie passen" or a number).</summary>
+    /// <summary>Garland: the height or width every image gets, in millimetres.</summary>
+    [ObservableProperty] public partial decimal GarlandSizeMm { get; set; } = 60;
+
+    public bool GarlandHasSize => Fit != GarlandFit.OwnSize;
+    public string GarlandSizeLabel => Fit == GarlandFit.SameWidth ? Tr.T("Breite") : Tr.T("Höhe");
+    public string GarlandSizeTip => Fit == GarlandFit.SameWidth
+        ? Tr.T("Breite jedes Bildes. Die Höhe ergibt sich aus dem Rahmen bzw. dem Seitenverhältnis des Bildes.")
+        : Tr.T("Höhe jedes Bildes. Die Breite ergibt sich aus dem Rahmen bzw. dem Seitenverhältnis des Bildes.");
+
+    /// <summary>Garland: rows from left to right, or columns from top to bottom.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(GarlandVertical), nameof(GarlandLinesLabel), nameof(GarlandLinesTip), nameof(GarlandImageGapTip),
+        nameof(GarlandLineGapTip), nameof(GarlandCutLinesText), nameof(GarlandCutLinesTip))]
+    public partial string GarlandDirection { get; set; } = DirectionLabels[0];
+
+    public bool GarlandVertical => GarlandDirection == DirectionLabels[1];
+
+    // Rows or columns: the texts follow the direction
+    public string GarlandLinesLabel => GarlandVertical ? Tr.T("Spalten") : Tr.T("Reihen");
+    public string GarlandLinesTip => GarlandVertical
+        ? Tr.T("Wie viele Spalten auf ein Blatt kommen. Eine einzelne Spalte sitzt in der Mitte des Blatts.")
+        : Tr.T("Wie viele Reihen auf ein Blatt kommen. Eine einzelne Reihe sitzt in der Mitte des Blatts.");
+    public string GarlandImageGapTip => GarlandVertical ? Tr.T("Platz zwischen den Bildern einer Spalte.") : Tr.T("Platz zwischen den Bildern einer Reihe.");
+    public string GarlandLineGapTip => GarlandVertical
+        ? Tr.T("Platz zwischen den Spalten. Die Schnittlinien liegen in seiner Mitte.")
+        : Tr.T("Platz zwischen den Reihen. Die Schnittlinien liegen in seiner Mitte.");
+    public string GarlandCutLinesText => GarlandVertical ? Tr.T("Schnittlinien zwischen den Spalten") : Tr.T("Schnittlinien zwischen den Reihen");
+    public string GarlandCutLinesTip => GarlandVertical
+        ? Tr.T("Sehr dünne hellgraue Linien über den ganzen Druckbereich, links und rechts jeder Spalte – zum Schneiden.")
+        : Tr.T("Sehr dünne hellgraue Linien über den ganzen Druckbereich, über und unter jeder Reihe – zum Schneiden.");
+
+    /// <summary>Garland: rows (columns) per sheet ("So viele wie passen" or a number).</summary>
     [ObservableProperty] public partial string GarlandRows { get; set; } = RowLabels[0];
 
-    /// <summary>Garland: gap between two rows in millimetres (<see cref="GapMm"/> is the gap within a row).</summary>
+    /// <summary>Garland: gap between two rows (columns) in millimetres (<see cref="GapMm"/> is the gap within one).</summary>
     [ObservableProperty] public partial decimal GarlandRowGapMm { get; set; } = 4;
 
     /// <summary>Garland: thin light grey lines above and below every row across the printable area.</summary>
@@ -185,8 +226,9 @@ public partial class PrintDialogViewModel : ViewModelBase
     partial void OnGapMmChanged(decimal value) => Relayout();
     partial void OnAllowRotationChanged(bool value) => Relayout();
     partial void OnShrinkToFitChanged(bool value) => Relayout();
-    partial void OnGarlandHeightMmChanged(decimal value) => Relayout();
-    partial void OnGarlandSameHeightChanged(bool value) => Relayout();
+    partial void OnGarlandSizeMmChanged(decimal value) => Relayout();
+    partial void OnGarlandFitChoiceChanged(string value) => Relayout();
+    partial void OnGarlandDirectionChanged(string value) => Relayout();
     partial void OnGarlandRowsChanged(string value) => Relayout();
     partial void OnGarlandRowGapMmChanged(decimal value) => Relayout();
     partial void OnPrintAllChanged(bool value) => Relayout();
@@ -322,9 +364,11 @@ public partial class PrintDialogViewModel : ViewModelBase
             _ => PackingMode.CutFriendly,
         },
         ShrinkToFit,
-        GarlandSameHeight ? (double)GarlandHeightMm : 0,
+        (double)GarlandSizeMm,
         int.TryParse(GarlandRows, out var rows) ? rows : 0,
-        (double)GarlandRowGapMm);
+        (double)GarlandRowGapMm,
+        Fit,
+        GarlandVertical);
 
     private void Relayout()
     {

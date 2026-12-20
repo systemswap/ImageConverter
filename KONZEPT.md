@@ -188,15 +188,21 @@ seinen Namen in allen Sprachen.
 - Papierformat (A4, A5, A3, Letter, 10×15 …), Hoch-/Querformat, Anzahl Kopien.
 - Bild größer als die bedruckbare Fläche: Hinweis plus Option „auf Seite verkleinern".
 - **Seitenvorschau** mit Rand und Anordnung, bevor gedruckt wird.
-- **Girlande** (umgesetzt in 0.12.29 beta, Anordnung im Druckfenster): alle Bilder gleich hoch (Höhe in mm) oder – Haken
-  „Alle gleich hoch“ aus (0.12.30 beta) – jedes in der Druckgröße aus GRÖSSE, dann oben bündig und die Reihe so hoch wie ihr
-  höchstes Bild; in ihrer Reihenfolge in Reihen von links nach rechts, nie gedreht; Reihen pro Blatt „so viele wie passen“ oder eine feste Zahl, eine
-  einzelne Reihe sitzt in der Mitte. Abstand getrennt einstellbar: zwischen den Bildern einer Reihe und zwischen den Reihen
-  (0.12.32 beta, z. B. zwei Reihen mit viel Luft). Liegt ein Rahmen auf einem Bild, gibt er Inhalt und Seitenverhältnis vor.
-  Schnittlinien: sehr dünn (0,1 mm) und hellgrau über den ganzen Druckbereich, über und unter jeder Reihe in der Mitte des
-  Reihenabstands –
-  voreingestellt an, abschaltbar. Weil die Größe aus der Girlandenhöhe kommt und nicht aus der DPI des Bildes, wird mit
-  mindestens 300 DPI gerechnet. Rechnet `PrintLayout.Garland` (Core, getestet in `GarlandLayoutTests`).
+- **Girlande** (umgesetzt in 0.12.29 beta, Anordnung im Druckfenster): Bilder in ihrer Reihenfolge, nie gedreht.
+  - **Maß:** alle gleich hoch oder – seit 0.12.34 beta – alle gleich breit (Maß in mm, das andere folgt dem Seitenverhältnis
+    bzw. dem Rahmen), oder jedes in der Druckgröße aus GRÖSSE (0.12.30 beta).
+  - **Richtung** (0.12.34 beta): Reihen von links nach rechts, untereinander; oder Spalten von oben nach unten,
+    nebeneinander. Spalten rechnet `PrintLayout` als Reihen auf dem an der Diagonale gespiegelten Blatt – dieselben Regeln
+    für beide.
+  - In einer Reihe sitzen die Bilder oben bündig und die Reihe ist so hoch wie ihr höchstes Bild; in einer Spalte links
+    bündig, so breit wie ihr breitestes.
+  - Reihen bzw. Spalten pro Blatt „so viele wie passen“ oder eine feste Zahl; eine einzelne sitzt in der Mitte. Abstand
+    getrennt einstellbar zwischen den Bildern und zwischen den Reihen bzw. Spalten (0.12.32 beta).
+  - Liegt ein Rahmen auf einem Bild, gibt er Inhalt und Seitenverhältnis vor.
+  - Schnittlinien: sehr dünn (0,1 mm) und hellgrau über den ganzen Druckbereich, auf beiden Seiten jeder Reihe bzw. Spalte in
+    der Mitte des Abstands (waagerecht bzw. senkrecht) – voreingestellt an, abschaltbar.
+  - Weil die Größe aus dem Girlandenmaß kommt und nicht aus der DPI des Bildes, wird mit mindestens 300 DPI gerechnet.
+    Rechnet `PrintLayout.Garland` (Core, getestet in `GarlandLayoutTests`).
 
 Technik (Vorschlag): Avalonia hat keine Druckfunktion. Die Anordnung der Bilder auf
 den Seiten rechnet der Core (plattformunabhängig, testbar). Daraus entsteht pro Seite ein
