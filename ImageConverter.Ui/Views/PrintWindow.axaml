@@ -104,29 +104,32 @@
                                         <TextBlock TextWrapping="Wrap" FontWeight="SemiBold" Text="{l:T 'Ein Bild pro Seite'}" />
                                         <TextBlock TextWrapping="Wrap" Text="{l:T 'Jedes Bild mittig auf einem eigenen Blatt.'}" />
                                         <TextBlock TextWrapping="Wrap" FontWeight="SemiBold" Text="{l:T 'Girlande'}" />
-                                        <TextBlock TextWrapping="Wrap" Text="{l:T 'Bilder in ihrer Reihenfolge in Reihen oder Spalten, nie gedreht – gleich hoch, gleich breit, höchstens Breite × Höhe oder jedes in seiner Größe. Liegt ein Rahmen auf einem Bild, wird nur sein Inhalt gedruckt.'}" />
+                                        <TextBlock TextWrapping="Wrap" Text="{l:T 'Bilder in ihrer Reihenfolge in Reihen oder Spalten, nie gedreht. Unterschiedlich große Bilder sitzen in einer Reihe oben bündig, in einer Spalte links bündig. Liegt ein Rahmen auf einem Bild, wird nur sein Inhalt gedruckt.'}" />
                                     </StackPanel>
                                 </ToolTip.Tip>
                             </ComboBox>
 
-                            <!-- Girlande: gleiche Höhe oder Breite (oder jedes in seiner Größe), Reihen oder Spalten, wie viele pro Blatt -->
-                            <Grid Classes="row" ColumnDefinitions="76,*" IsVisible="{Binding IsGarland}">
+                            <!-- Größe für jede Anordnung: jedes in seiner Druckgröße oder höchstens Breite × Höhe (ein leeres Feld begrenzt nicht) -->
+                            <Grid Classes="row" ColumnDefinitions="76,*">
                                 <TextBlock Grid.Column="0" Classes="label" Text="{l:T 'Maß'}" />
-                                <ComboBox Classes="tr" Grid.Column="1" ItemsSource="{Binding FitChoices}" SelectedItem="{Binding GarlandFitChoice}"
-                                          ToolTip.Tip="{l:T 'Gleich hoch oder gleich breit: das andere Maß folgt dem Seitenverhältnis bzw. dem Rahmen. Höchstens Breite × Höhe: jedes Bild so groß, wie es hineinpasst – was zuerst erreicht ist, gilt. Jedes in seiner Größe: die Druckgröße, die unter GRÖSSE eingestellt ist. Unterschiedlich große Bilder sitzen in einer Reihe oben bündig, in einer Spalte links bündig.'}" />
+                                <ComboBox Classes="tr" Grid.Column="1" ItemsSource="{Binding SizeChoices}" SelectedItem="{Binding SizeChoice}"
+                                          ToolTip.Tip="{l:T 'Jedes in seiner Größe: die Druckgröße, die unter GRÖSSE eingestellt ist. Höchstgröße: jedes Bild so groß, wie es in Breite × Höhe passt – was zuerst erreicht ist, gilt, das andere Maß folgt dem Seitenverhältnis.'}" />
                             </Grid>
-                            <Grid Classes="row" ColumnDefinitions="76,*,Auto" IsVisible="{Binding ShowGarlandWidth}">
-                                <TextBlock Grid.Column="0" Classes="label" Text="{l:T 'Breite'}" />
-                                <NumericUpDown Grid.Column="1" Value="{Binding GarlandWidthMm}" Minimum="5" Maximum="1000"
-                                               Increment="1" FormatString="0.#" ToolTip.Tip="{Binding GarlandWidthTip}" />
-                                <TextBlock Grid.Column="2" Classes="label" Text="mm" Margin="7,0,0,0" />
+                            <Grid Classes="row" ColumnDefinitions="76,*,Auto,*,Auto" RowDefinitions="Auto,Auto" IsVisible="{Binding HasSizeLimit}">
+                                <TextBlock Grid.Row="0" Grid.Column="1" Classes="hint" Margin="2,0,0,2" Text="{l:T 'Breite'}" />
+                                <TextBlock Grid.Row="0" Grid.Column="3" Classes="hint" Margin="2,0,0,2" Text="{l:T 'Höhe'}" />
+                                <TextBlock Grid.Row="1" Grid.Column="0" Classes="label" VerticalAlignment="Center" Text="{l:T 'Höchstens'}" />
+                                <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding MaxWidthMm}" Minimum="5" Maximum="1000"
+                                               Increment="1" FormatString="0.#" PlaceholderText="{l:T 'offen'}"
+                                               ToolTip.Tip="{l:T 'Jedes Bild so groß, wie es in Breite × Höhe passt; kleinere werden vergrößert. Leer begrenzt nicht: nur eine Breite heißt alle gleich breit, nur eine Höhe alle gleich hoch.'}" />
+                                <TextBlock Grid.Row="1" Grid.Column="2" Classes="label" VerticalAlignment="Center" Text="mm" Margin="5,0,8,0" />
+                                <NumericUpDown Grid.Row="1" Grid.Column="3" Value="{Binding MaxHeightMm}" Minimum="5" Maximum="1000"
+                                               Increment="1" FormatString="0.#" PlaceholderText="{l:T 'offen'}"
+                                               ToolTip.Tip="{l:T 'Jedes Bild so groß, wie es in Breite × Höhe passt; kleinere werden vergrößert. Leer begrenzt nicht: nur eine Breite heißt alle gleich breit, nur eine Höhe alle gleich hoch.'}" />
+                                <TextBlock Grid.Row="1" Grid.Column="4" Classes="label" VerticalAlignment="Center" Text="mm" Margin="5,0,0,0" />
                             </Grid>
-                            <Grid Classes="row" ColumnDefinitions="76,*,Auto" IsVisible="{Binding ShowGarlandHeight}">
-                                <TextBlock Grid.Column="0" Classes="label" Text="{l:T 'Höhe'}" />
-                                <NumericUpDown Grid.Column="1" Value="{Binding GarlandHeightMm}" Minimum="5" Maximum="1000"
-                                               Increment="1" FormatString="0.#" ToolTip.Tip="{Binding GarlandHeightTip}" />
-                                <TextBlock Grid.Column="2" Classes="label" Text="mm" Margin="7,0,0,0" />
-                            </Grid>
+
+                            <!-- Girlande: Reihen oder Spalten, wie viele pro Blatt -->
                             <Grid Classes="row" ColumnDefinitions="76,*" IsVisible="{Binding IsGarland}">
                                 <TextBlock Grid.Column="0" Classes="label" Text="{l:T 'Richtung'}" />
                                 <ComboBox Classes="tr" Grid.Column="1" ItemsSource="{Binding DirectionChoices}" SelectedItem="{Binding GarlandDirection}"

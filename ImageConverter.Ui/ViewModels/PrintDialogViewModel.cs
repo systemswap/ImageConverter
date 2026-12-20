@@ -72,11 +72,12 @@ public partial class PrintDialogViewModel : ViewModelBase
         GarlandLabel];
     internal const string GarlandLabel = "Girlande — Reihen oder Spalten";
     internal static readonly string[] RowLabels = ["So viele wie passen", "1", "2", "3", "4", "5", "6"];
-    internal static readonly string[] FitLabels = ["Alle gleich hoch", "Alle gleich breit", "Höchstens Breite × Höhe", "Jedes in seiner Größe"];
+    internal static readonly string[] SizeLabels = ["Jedes in seiner Größe", "Höchstgröße"];
     internal static readonly string[] DirectionLabels = ["Reihen – waagerecht", "Spalten – senkrecht"];
 
-    /// <summary>Garland: images are printed at least this sharp, because their size comes from the garland height.</summary>
-    internal const int GarlandDpi = 300;
+    /// <summary>With a size limit images are printed at least this sharp, because their size comes from the limit and not
+    /// from the DPI setting of the image.</summary>
+    internal const int LimitDpi = 300;
     internal static readonly string[] ColorModeLabels = ["Farbe", "Schwarzweiß"];
     internal static readonly string[] DuplexLabels = ["Einseitig", "Doppelseitig — lange Kante", "Doppelseitig — kurze Kante"];
 
@@ -85,7 +86,7 @@ public partial class PrintDialogViewModel : ViewModelBase
     public IReadOnlyList<string> ColorModes => ColorModeLabels;
     public IReadOnlyList<string> DuplexModes => DuplexLabels;
     public IReadOnlyList<string> RowChoices => RowLabels;
-    public IReadOnlyList<string> FitChoices => FitLabels;
+    public IReadOnlyList<string> SizeChoices => SizeLabels;
     public IReadOnlyList<string> DirectionChoices => DirectionLabels;
 
     [ObservableProperty]
@@ -96,43 +97,29 @@ public partial class PrintDialogViewModel : ViewModelBase
     [ObservableProperty] public partial PaperSize SelectedPaper { get; set; }
     [ObservableProperty] public partial string SelectedOrientation { get; set; }
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsGarland), nameof(IsNotGarland), nameof(ShowCutMarks), nameof(ShowGarlandWidth), nameof(ShowGarlandHeight))]
+    [NotifyPropertyChangedFor(nameof(IsGarland), nameof(IsNotGarland), nameof(ShowCutMarks))]
     public partial string SelectedMode { get; set; }
 
-    /// <summary>Garland: all images at the same height, in rows, never rotated.</summary>
+    /// <summary>Garland: images in their order in rows or columns, never rotated.</summary>
     public bool IsGarland => SelectedMode == GarlandLabel;
     public bool IsNotGarland => !IsGarland;
 
     /// <summary>
-    /// Garland: all images at the same height, at the same width, as large as they fit into a width × height, or each in
-    /// the print size set under "Size".
+    /// Every arrangement: each image in the print size set under "Size", or at most a width × height (whichever is
+    /// reached first; an empty field does not limit).
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowGarlandWidth), nameof(ShowGarlandHeight), nameof(GarlandWidthTip), nameof(GarlandHeightTip))]
-    public partial string GarlandFitChoice { get; set; } = FitLabels[0];
+    [NotifyPropertyChangedFor(nameof(HasSizeLimit))]
+    public partial string SizeChoice { get; set; } = SizeLabels[0];
 
-    private GarlandFit Fit => Array.IndexOf(FitLabels, GarlandFitChoice) switch
-    {
-        1 => GarlandFit.SameWidth,
-        2 => GarlandFit.WithinBox,
-        3 => GarlandFit.OwnSize,
-        _ => GarlandFit.SameHeight,
-    };
+    /// <summary>The fields for the maximum width and height are shown.</summary>
+    public bool HasSizeLimit => SizeChoice == SizeLabels[1];
 
-    /// <summary>Garland: the width every image gets (same width), or at most gets (within width × height), in millimetres.</summary>
-    [ObservableProperty] public partial decimal GarlandWidthMm { get; set; } = 80;
+    /// <summary>Maximum width in millimetres; empty (null) = no limit in width.</summary>
+    [ObservableProperty] public partial decimal? MaxWidthMm { get; set; } = 80;
 
-    /// <summary>Garland: the height every image gets (same height), or at most gets (within width × height), in millimetres.</summary>
-    [ObservableProperty] public partial decimal GarlandHeightMm { get; set; } = 60;
-
-    public bool ShowGarlandWidth => IsGarland && Fit is GarlandFit.SameWidth or GarlandFit.WithinBox;
-    public bool ShowGarlandHeight => IsGarland && Fit is GarlandFit.SameHeight or GarlandFit.WithinBox;
-
-    private string BoxTip => Tr.T("Jedes Bild so groß, wie es in Breite × Höhe passt: Was zuerst erreicht ist, gilt; das andere Maß folgt dem Seitenverhältnis. So werden Hochkant-Bilder schmaler statt zu hoch.");
-    public string GarlandWidthTip => Fit == GarlandFit.WithinBox ? BoxTip
-        : Tr.T("Breite jedes Bildes. Die Höhe ergibt sich aus dem Rahmen bzw. dem Seitenverhältnis des Bildes.");
-    public string GarlandHeightTip => Fit == GarlandFit.WithinBox ? BoxTip
-        : Tr.T("Höhe jedes Bildes. Die Breite ergibt sich aus dem Rahmen bzw. dem Seitenverhältnis des Bildes.");
+    /// <summary>Maximum height in millimetres; empty (null) = no limit in height.</summary>
+    [ObservableProperty] public partial decimal? MaxHeightMm { get; set; } = 60;
 
     /// <summary>Garland: rows from left to right, or columns from top to bottom.</summary>
     [ObservableProperty]
@@ -236,9 +223,9 @@ public partial class PrintDialogViewModel : ViewModelBase
     partial void OnGapMmChanged(decimal value) => Relayout();
     partial void OnAllowRotationChanged(bool value) => Relayout();
     partial void OnShrinkToFitChanged(bool value) => Relayout();
-    partial void OnGarlandWidthMmChanged(decimal value) => Relayout();
-    partial void OnGarlandHeightMmChanged(decimal value) => Relayout();
-    partial void OnGarlandFitChoiceChanged(string value) => Relayout();
+    partial void OnMaxWidthMmChanged(decimal? value) => Relayout();
+    partial void OnMaxHeightMmChanged(decimal? value) => Relayout();
+    partial void OnSizeChoiceChanged(string value) => Relayout();
     partial void OnGarlandDirectionChanged(string value) => Relayout();
     partial void OnGarlandRowsChanged(string value) => Relayout();
     partial void OnGarlandRowGapMmChanged(decimal value) => Relayout();
@@ -375,12 +362,11 @@ public partial class PrintDialogViewModel : ViewModelBase
             _ => PackingMode.CutFriendly,
         },
         ShrinkToFit,
-        (double)GarlandHeightMm,
+        HasSizeLimit ? (double?)MaxWidthMm : null,
+        HasSizeLimit ? (double?)MaxHeightMm : null,
         int.TryParse(GarlandRows, out var rows) ? rows : 0,
         (double)GarlandRowGapMm,
-        Fit,
-        GarlandVertical,
-        (double)GarlandWidthMm);
+        GarlandVertical);
 
     private void Relayout()
     {
@@ -444,12 +430,12 @@ public partial class PrintDialogViewModel : ViewModelBase
                 SelectedColorMode == ColorModes[1]);
 
             // Image for a placement: from the history or freshly loaded, as for the export
-            var garland = IsGarland;
+            var minDpi = options.MaxWidthMm is not null || options.MaxHeightMm is not null ? LimitDpi : 0;
             byte[] ImageFor(Placement p)
             {
                 var source = sources[p.ItemId];
                 var (image, owned, _, _) = _main.GetImageAsync(source.Path).GetAwaiter().GetResult();
-                try { return PrintDocument.RenderForPrint(image, source.Options, p, settings.Grayscale, garland ? GarlandDpi : 0); }
+                try { return PrintDocument.RenderForPrint(image, source.Options, p, settings.Grayscale, minDpi); }
                 finally { if (owned) image.Dispose(); }
             }
 

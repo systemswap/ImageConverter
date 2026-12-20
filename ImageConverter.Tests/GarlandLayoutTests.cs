@@ -5,8 +5,9 @@ using ImageMagick;
 namespace ImageConverter.Tests;
 
 /// <summary>
-/// Garland print: all images at the same height or width (or each in its own size), in their order, in rows or columns,
-/// never rotated, with cutting lines.
+/// Garland print: images in their order, in rows or columns, never rotated, with cutting lines; sized by the size limits
+/// (only a height: all the same height, only a width: all the same width, both: whichever is reached first) or each in
+/// its own size.
 /// </summary>
 public class GarlandLayoutTests
 {
@@ -14,11 +15,11 @@ public class GarlandLayoutTests
     private static readonly PaperSize A4 = PaperSize.Common[0];
 
     /// <summary>A4 landscape, margin 8 mm, gap 4 mm: printable 281 × 194 mm.</summary>
-    private static LayoutOptions Garland(double height = 60, int rows = 0, bool shrink = true,
-        PageOrientation orientation = PageOrientation.Landscape, GarlandFit fit = GarlandFit.SameHeight, bool vertical = false,
-        double width = 80) =>
-        new(A4, orientation, 8, 4, AllowRotation: true, PackingMode.Garland, shrink, height, rows, GarlandFit: fit,
-            GarlandVertical: vertical, GarlandWidthMm: width);
+    /// <remarks>Without arguments all images 60 mm high (only a height limit).</remarks>
+    private static LayoutOptions Garland(double? height = 60, int rows = 0, bool shrink = true,
+        PageOrientation orientation = PageOrientation.Landscape, bool vertical = false, double? width = null) =>
+        new(A4, orientation, 8, 4, AllowRotation: true, PackingMode.Garland, shrink, width, height, rows,
+            GarlandVertical: vertical);
 
     /// <summary>Horizontal lines: their distance from the top edge.</summary>
     private static IEnumerable<double> Ys(LayoutPage page) => page.CutLines!.Select(l => Math.Round(l.Y1, 6));
@@ -133,7 +134,7 @@ public class GarlandLayoutTests
     {
         // Each image in its own print size; 100 × 80, 60 × 40, 90 × 70 → one row (100 + 4 + 60 + 4 + 90 = 258)
         var items = new List<PrintItem> { new(1, 100, 80), new(2, 60, 40), new(3, 90, 70), new(4, 120, 100) };
-        var page = PrintLayout.Arrange(items, Garland(fit: GarlandFit.OwnSize)).Pages[0];
+        var page = PrintLayout.Arrange(items, Garland(height: null)).Pages[0];
         var p = page.Placements;
 
         Assert.Equal([1, 2, 3, 4], p.Select(x => x.ItemId));
@@ -152,7 +153,7 @@ public class GarlandLayoutTests
     {
         // 80 mm wide: 4:3 → 60 high, 3:4 → 106.67 high, 2:1 → 40 high; a row holds 3 (3 × 80 + 2 × 4 = 248 ≤ 281)
         var items = new List<PrintItem> { new(1, 400, 300), new(2, 300, 400), new(3, 200, 100), new(4, 400, 300) };
-        var p = PrintLayout.Arrange(items, Garland(width: 80, fit: GarlandFit.SameWidth)).Pages[0].Placements;
+        var p = PrintLayout.Arrange(items, Garland(width: 80, height: null)).Pages[0].Placements;
 
         Assert.Equal([1, 2, 3, 4], p.Select(x => x.ItemId));
         Assert.All(p, x => Assert.Equal(80, x.Width, 6));
@@ -170,7 +171,7 @@ public class GarlandLayoutTests
         // At most 75 × 100 mm: 4:3 is limited by the width (75 × 56.25), 3:4 by both (75 × 100), 1:2 by the height
         // (50 × 100), 2:1 by the width (75 × 37.5); the same sizes in rows and in columns
         var items = new List<PrintItem> { new(1, 400, 300), new(2, 300, 400), new(3, 100, 200), new(4, 200, 100) };
-        var p = PrintLayout.Arrange(items, Garland(width: 75, height: 100, fit: GarlandFit.WithinBox, vertical: vertical,
+        var p = PrintLayout.Arrange(items, Garland(width: 75, height: 100, vertical: vertical,
             orientation: vertical ? PageOrientation.Portrait : PageOrientation.Landscape)).Pages[0].Placements;
 
         Assert.Equal([1, 2, 3, 4], p.Select(x => x.ItemId));
@@ -196,14 +197,14 @@ public class GarlandLayoutTests
 
     [Fact]
     public void WithinBox_WithoutValidSize_PlacesNothing() =>
-        Assert.Equal(2, PrintLayout.Arrange(Photos(2), Garland(width: 0, height: 100, fit: GarlandFit.WithinBox)).NotPlaced.Count);
+        Assert.Equal(2, PrintLayout.Arrange(Photos(2), Garland(width: 0, height: 100)).NotPlaced.Count);
 
     [Fact]
     public void Columns_TopToBottom_ThenLeftToRight_WithVerticalCutLines()
     {
         // Portrait A4 (printable 194 × 281), columns of photos 80 mm wide (same width) → 60 mm high: 4 per column
         // (4 × 60 + 3 × 4 = 252 ≤ 281), 2 columns per sheet (80 + 4 + 80 = 164 ≤ 194)
-        var r = PrintLayout.Arrange(Photos(10), Garland(width: 80, fit: GarlandFit.SameWidth, vertical: true,
+        var r = PrintLayout.Arrange(Photos(10), Garland(width: 80, height: null, vertical: true,
             orientation: PageOrientation.Portrait));
 
         Assert.Equal(2, r.Pages.Count);
@@ -232,7 +233,7 @@ public class GarlandLayoutTests
     {
         // 50 mm high in columns: 4:3 → 66.67 wide, 2:1 → 100 wide; a column is as wide as its widest image
         var items = new List<PrintItem> { new(1, 400, 300), new(2, 200, 100), new(3, 400, 300), new(4, 400, 300), new(5, 400, 300) };
-        var p = PrintLayout.Arrange(items, Garland(height: 50, fit: GarlandFit.SameHeight, vertical: true,
+        var p = PrintLayout.Arrange(items, Garland(height: 50, vertical: true,
             orientation: PageOrientation.Landscape, rows: 2)).Pages[0].Placements;
 
         Assert.All(p, x => Assert.Equal(50, x.Height, 6));

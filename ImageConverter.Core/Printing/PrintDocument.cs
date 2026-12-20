@@ -31,8 +31,8 @@ public static class PrintDocument
     /// <param name="p">Placement on the page; <see cref="Placement.Scale"/> below 1 reduces the pixel size at the same DPI.</param>
     /// <param name="grayscale">Black and white: converts the image itself to greyscale, which also works when a
     /// printer driver ignores the "monochrome" option, and in the PDF.</param>
-    /// <param name="minDpi">Garland: at least this resolution for the printed size of the placement, because there the
-    /// size comes from the garland height and not from the image's DPI setting; 0 = as set.</param>
+    /// <param name="minDpi">Size limit: at least this resolution for the printed size of the placement, because there the
+    /// size comes from the limit and not from the image's DPI setting; 0 = as set.</param>
     /// <returns>JPEG (quality 95, without chroma subsampling), or PNG if the image has transparency; 8 bits per channel.</returns>
     public static byte[] RenderForPrint(MagickImage source, ExportOptions o, Placement p, bool grayscale = false, int minDpi = 0)
     {

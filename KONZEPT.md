@@ -188,12 +188,19 @@ seinen Namen in allen Sprachen.
 - Papierformat (A4, A5, A3, Letter, 10×15 …), Hoch-/Querformat, Anzahl Kopien.
 - Bild größer als die bedruckbare Fläche: Hinweis plus Option „auf Seite verkleinern".
 - **Seitenvorschau** mit Rand und Anordnung, bevor gedruckt wird.
+- **Maß** für jede Anordnung (0.12.36 beta; vorher nur bei der Girlande): „Jedes in seiner Größe“ (Druckgröße aus GRÖSSE)
+  oder „Höchstgröße“ mit den Feldern Breite und Höhe.
+  - Jedes Bild wird so groß, wie es in Breite × Höhe passt – was zuerst erreicht ist, gilt (Faktor = min(Breite/Bildbreite,
+    Höhe/Bildhöhe)); kleinere Bilder werden dabei vergrößert. Beispiel 75 × 100 mm: Querformat wird 75 mm breit, ein
+    Hochkant-Bild 1:2 nur 50 mm breit statt 150 mm hoch.
+  - Ein leeres Feld begrenzt nicht: nur Breite = alle gleich breit, nur Höhe = alle gleich hoch. Damit ersetzt die
+    Höchstgröße die früheren Auswahlen „Alle gleich hoch“ und „Alle gleich breit“ (0.12.29–0.12.35 beta). Beide Felder leer
+    = jedes in seiner Größe.
+  - Breite und Höhe gelten für das aufrecht stehende Bild; „Bilder drehen, wenn es Platz spart“ dreht danach.
+  - `PrintLayout.WithinLimits` skaliert vorab, die Anordnungen rechnen danach wie mit Bildern in eigener Größe;
+    `Placement.Scale` bezieht sich wieder auf die Druckgröße. Mit Höchstgröße wird mit mindestens 300 DPI gerechnet, weil die
+    Größe dann aus dem Maß kommt und nicht aus der DPI des Bildes.
 - **Girlande** (umgesetzt in 0.12.29 beta, Anordnung im Druckfenster): Bilder in ihrer Reihenfolge, nie gedreht.
-  - **Maß:** alle gleich hoch oder – seit 0.12.34 beta – alle gleich breit (Maß in mm, das andere folgt dem Seitenverhältnis
-    bzw. dem Rahmen), oder jedes in der Druckgröße aus GRÖSSE (0.12.30 beta).
-  - **Höchstens Breite × Höhe** (0.12.35 beta): jedes Bild so groß, wie es in das Feld passt – was zuerst erreicht ist, gilt
-    (Faktor = min(Breite/Bildbreite, Höhe/Bildhöhe)). Beispiel 75 × 100 mm: Querformat wird 75 mm breit, ein Hochkant-Bild 1:2
-    nur 50 mm breit statt 150 mm hoch. Bei Spalten werden Feld und Bild zusammen gespiegelt, die Größen bleiben dieselben.
   - **Richtung** (0.12.34 beta): Reihen von links nach rechts, untereinander; oder Spalten von oben nach unten,
     nebeneinander. Spalten rechnet `PrintLayout` als Reihen auf dem an der Diagonale gespiegelten Blatt – dieselben Regeln
     für beide.
@@ -204,8 +211,7 @@ seinen Namen in allen Sprachen.
   - Liegt ein Rahmen auf einem Bild, gibt er Inhalt und Seitenverhältnis vor.
   - Schnittlinien: sehr dünn (0,1 mm) und hellgrau über den ganzen Druckbereich, auf beiden Seiten jeder Reihe bzw. Spalte in
     der Mitte des Abstands (waagerecht bzw. senkrecht) – voreingestellt an, abschaltbar.
-  - Weil die Größe aus dem Girlandenmaß kommt und nicht aus der DPI des Bildes, wird mit mindestens 300 DPI gerechnet.
-    Rechnet `PrintLayout.Garland` (Core, getestet in `GarlandLayoutTests`).
+  - Rechnet `PrintLayout.Garland` (Core, getestet in `GarlandLayoutTests`).
 
 Technik (Vorschlag): Avalonia hat keine Druckfunktion. Die Anordnung der Bilder auf
 den Seiten rechnet der Core (plattformunabhängig, testbar). Daraus entsteht pro Seite ein

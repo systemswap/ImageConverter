@@ -16,29 +16,10 @@ public enum PackingMode
     OnePerPage,
 
     /// <summary>
-    /// Garland: images in their order in rows from left to right (or in columns from top to bottom), never rotated, all at
-    /// the same height or width (<see cref="LayoutOptions.GarlandFit"/>) or each in its own print size; centred on the page.
+    /// Garland: images in their order in rows from left to right (or in columns from top to bottom), never rotated,
+    /// centred on the page.
     /// </summary>
     Garland,
-}
-
-/// <summary>Garland: how large each image is printed.</summary>
-public enum GarlandFit
-{
-    /// <summary>All images at the same height (<see cref="LayoutOptions.GarlandHeightMm"/>); the width follows the aspect ratio.</summary>
-    SameHeight,
-
-    /// <summary>All images at the same width (<see cref="LayoutOptions.GarlandWidthMm"/>); the height follows the aspect ratio.</summary>
-    SameWidth,
-
-    /// <summary>
-    /// Each image as large as it fits into <see cref="LayoutOptions.GarlandWidthMm"/> × <see cref="LayoutOptions.GarlandHeightMm"/>:
-    /// whichever is reached first decides, the other dimension follows the aspect ratio.
-    /// </summary>
-    WithinBox,
-
-    /// <summary>Each image in its own print size.</summary>
-    OwnSize,
 }
 
 /// <summary>Page orientation; <see cref="Auto"/> chooses the better one per layout or per image.</summary>
@@ -81,13 +62,14 @@ public sealed record PrintItem(int Id, double WidthMm, double HeightMm);
 /// <param name="AllowRotation">Whether images may be rotated by 90°.</param>
 /// <param name="Mode">Packing method.</param>
 /// <param name="ShrinkToFit">Whether images that are too large for the printable area are scaled down; otherwise they are not placed.</param>
-/// <param name="GarlandHeightMm">Garland: the height every image gets, or at most gets (<paramref name="GarlandFit"/>), in millimetres.</param>
+/// <param name="MaxWidthMm">Size limit: every image is scaled (up or down) to fit into <paramref name="MaxWidthMm"/> ×
+/// <paramref name="MaxHeightMm"/>, whichever is reached first; <see langword="null"/> = no limit in this direction. Both
+/// null: each image in its own print size.</param>
+/// <param name="MaxHeightMm">Size limit in height, see <paramref name="MaxWidthMm"/>.</param>
 /// <param name="GarlandRows">Garland: rows (columns) per page; 0 = as many as fit.</param>
 /// <param name="GarlandRowGapMm">Garland: gap between two rows (columns) in millimetres; negative = the same as
 /// <paramref name="GapMm"/>.</param>
-/// <param name="GarlandFit">Garland: same height, same width, at most width × height, or each image in its own print size.</param>
 /// <param name="GarlandVertical">Garland: columns from top to bottom instead of rows from left to right.</param>
-/// <param name="GarlandWidthMm">Garland: the width every image gets, or at most gets (<paramref name="GarlandFit"/>), in millimetres.</param>
 public sealed record LayoutOptions(
     PaperSize Paper,
     PageOrientation Orientation,
@@ -96,19 +78,19 @@ public sealed record LayoutOptions(
     bool AllowRotation,
     PackingMode Mode,
     bool ShrinkToFit,
-    double GarlandHeightMm = 60,
+    double? MaxWidthMm = null,
+    double? MaxHeightMm = null,
     int GarlandRows = 0,
     double GarlandRowGapMm = -1,
-    GarlandFit GarlandFit = GarlandFit.SameHeight,
-    bool GarlandVertical = false,
-    double GarlandWidthMm = 80);
+    bool GarlandVertical = false);
 
 /// <summary>
 /// Position of an image on the page (mm, origin at the top left of the page).
 /// </summary>
 /// <remarks>
-/// Width and height are the printed dimensions: swapped for <see cref="Rotated"/> (rotated by 90°), and scaled
-/// down for <see cref="Scale"/> &lt; 1 because the image would otherwise not fit on the page.
+/// Width and height are the printed dimensions: swapped for <see cref="Rotated"/> (rotated by 90°), and scaled by
+/// <see cref="Scale"/> – below 1 because the image would otherwise not fit on the page or is larger than the size limit,
+/// above 1 because the size limit enlarges it.
 /// </remarks>
 /// <param name="ItemId">Identifier of the <see cref="PrintItem"/>.</param>
 /// <param name="X">Left edge in millimetres, including the margin.</param>
@@ -162,6 +144,9 @@ public static class PrintLayout
     /// <returns>The pages, and the images that could not be placed.</returns>
     public static LayoutResult Arrange(IReadOnlyList<PrintItem> items, LayoutOptions o)
     {
+        if (o.MaxWidthMm is not null || o.MaxHeightMm is not null)
+            return WithinLimits(items, o);
+
         if (o.Mode == PackingMode.OnePerPage)
             return OnePerPage(items, o);
 
@@ -177,6 +162,33 @@ public static class PrintLayout
         // Fewer unplaced images before fewer pages before fewer rotated images.
         static (int, int, int) Score(LayoutResult r) =>
             (r.NotPlaced.Count, r.Pages.Count, r.Pages.Sum(p => p.Placements.Count(x => x.Rotated)));
+    }
+
+    /// <summary>
+    /// Size limits: every image scaled to fit into <see cref="LayoutOptions.MaxWidthMm"/> ×
+    /// <see cref="LayoutOptions.MaxHeightMm"/> (an open side does not limit), then arranged in that size like an image in
+    /// its own size. The scale of each placement is relative to the original print size again.
+    /// </summary>
+    private static LayoutResult WithinLimits(IReadOnlyList<PrintItem> items, LayoutOptions o)
+    {
+        if ((o.MaxWidthMm is { } mw && !(mw > 0)) || (o.MaxHeightMm is { } mh && !(mh > 0)))
+            return new LayoutResult([], items.Select(i => i.Id).ToList());
+
+        var factors = new Dictionary<int, double>();
+        var sized = items.Select(i =>
+        {
+            if (!(i.WidthMm > 0 && i.HeightMm > 0)) return i;   // rejected by the arrangement
+            var f = Math.Min(o.MaxWidthMm / i.WidthMm ?? double.PositiveInfinity, o.MaxHeightMm / i.HeightMm ?? double.PositiveInfinity);
+            factors[i.Id] = f;   // whichever limit is reached first
+            return i with { WidthMm = i.WidthMm * f, HeightMm = i.HeightMm * f };
+        }).ToList();
+
+        var r = Arrange(sized, o with { MaxWidthMm = null, MaxHeightMm = null });
+        var pages = r.Pages.Select(p => p with
+        {
+            Placements = p.Placements.Select(x => x with { Scale = x.Scale * factors.GetValueOrDefault(x.ItemId, 1) }).ToList(),
+        }).ToList();
+        return new LayoutResult(pages, r.NotPlaced);
     }
 
     private static (double W, double H) PageSize(PaperSize p, bool landscape) =>
@@ -315,17 +327,15 @@ public static class PrintLayout
     // ------------------------------------------------------------ Garland
 
     /// <summary>
-    /// Garland in rows, or in columns: columns are rows on the page turned about its diagonal (images, page, fit and
-    /// lines transposed, the result transposed back), so both follow the same rules.
+    /// Garland in rows, or in columns: columns are rows on the page turned about its diagonal (images, page and lines
+    /// transposed, the result transposed back), so both follow the same rules.
     /// </summary>
     private static LayoutResult Garland(IReadOnlyList<PrintItem> items, LayoutOptions o, bool landscape)
     {
         var (pw, ph) = PageSize(o.Paper, landscape);
         if (!o.GarlandVertical) return GarlandRows(items, o, pw, ph);
 
-        var fit = o.GarlandFit switch { GarlandFit.SameHeight => GarlandFit.SameWidth, GarlandFit.SameWidth => GarlandFit.SameHeight, _ => o.GarlandFit };
-        var turned = GarlandRows(items.Select(i => i with { WidthMm = i.HeightMm, HeightMm = i.WidthMm }).ToList(),
-            o with { GarlandFit = fit, GarlandWidthMm = o.GarlandHeightMm, GarlandHeightMm = o.GarlandWidthMm }, ph, pw);
+        var turned = GarlandRows(items.Select(i => i with { WidthMm = i.HeightMm, HeightMm = i.WidthMm }).ToList(), o, ph, pw);
         var pages = turned.Pages.Select(p => new LayoutPage(pw, ph,
             p.Placements.Select(x => x with { X = x.Y, Y = x.X, Width = x.Height, Height = x.Width }).ToList(),
             p.CutLines?.Select(l => new CutLine(l.Y1, l.X1, l.Y2, l.X2)).ToList())).ToList();
@@ -334,9 +344,8 @@ public static class PrintLayout
 
     /// <summary>
     /// Images in their order, never rotated: rows from left to right, a new row when the next image does not fit, a new
-    /// page when the next row does not fit (or after the rows per page). All at the same height or width
-    /// (<see cref="LayoutOptions.GarlandFit"/>), as large as fits into a width × height, or each in its own print size.
-    /// Images of a row are aligned at the top, as on a string; a row is as high as its highest image. Rows and the images
+    /// page when the next row does not fit (or after the rows per page). Each image in its print size (after the size
+    /// limits, see <see cref="WithinLimits"/>). Images of a row are aligned at the top, as on a string; a row is as high as its highest image. Rows and the images
     /// in a row are centred on the page. An image larger than the printable area is scaled down (with
     /// <see cref="LayoutOptions.ShrinkToFit"/>). Images of a row are <see cref="LayoutOptions.GapMm"/> apart, the rows
     /// <see cref="LayoutOptions.GarlandRowGapMm"/>.
@@ -349,18 +358,8 @@ public static class PrintLayout
         var rowGap = o.GarlandRowGapMm < 0 ? gap : o.GarlandRowGapMm;
         var notPlaced = new List<int>();
 
-        // The size limits, at most as large as the printable area allows
-        var (boxW, boxH) = (o.GarlandWidthMm, o.GarlandHeightMm);
-        var invalid = o.GarlandFit switch
-        {
-            GarlandFit.SameHeight => boxH <= 0 || (boxH > areaH + Eps && !o.ShrinkToFit),
-            GarlandFit.SameWidth => boxW <= 0 || (boxW > areaW + Eps && !o.ShrinkToFit),
-            GarlandFit.WithinBox => boxW <= 0 || boxH <= 0,
-            _ => false,
-        };
-        if (areaW <= 0 || areaH <= 0 || invalid)
+        if (areaW <= 0 || areaH <= 0)
             return new LayoutResult([], items.Select(i => i.Id).ToList());
-        (boxW, boxH) = (Math.Min(boxW, areaW), Math.Min(boxH, areaH));
 
         // Rows of (item, width, height, scale) in order
         var rows = new List<List<(int Id, double W, double H, double Scale)>>();
@@ -368,14 +367,7 @@ public static class PrintLayout
         foreach (var item in items)
         {
             if (item.WidthMm <= 0 || item.HeightMm <= 0) { notPlaced.Add(item.Id); continue; }
-            var scale = o.GarlandFit switch
-            {
-                GarlandFit.SameHeight => boxH / item.HeightMm,
-                GarlandFit.SameWidth => boxW / item.WidthMm,
-                GarlandFit.WithinBox => Math.Min(boxW / item.WidthMm, boxH / item.HeightMm),   // whichever is reached first
-                _ => 1,
-            };
-            var (w, h) = (item.WidthMm * scale, item.HeightMm * scale);
+            var (w, h, scale) = (item.WidthMm, item.HeightMm, 1.0);
             var fit = Math.Min(1, Math.Min(areaW / w, areaH / h));
             if (fit < 1 - Eps)
             {

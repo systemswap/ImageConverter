@@ -74,6 +74,54 @@ public class PrintLayoutTests(ITestOutputHelper output)
         }
     }
 
+    // ------------------------------------------------------------ Size limits
+
+    [Theory]
+    [InlineData(PackingMode.CutFriendly)]
+    [InlineData(PackingMode.Dense)]
+    [InlineData(PackingMode.OnePerPage)]
+    public void SizeLimit_ScalesDownAndUp_WhicheverIsReachedFirst_ScaleRelativeToThePrintSize(PackingMode mode)
+    {
+        // At most 90 × 90: 300 × 200 is limited by the width (90 × 60, scale 0.3), 40 × 60 by the height (60 × 90, 1.5)
+        var items = new List<PrintItem> { new(1, 300, 200), new(2, 40, 60) };
+        var r = PrintLayout.Arrange(items, Options(mode, rotate: false) with { MaxWidthMm = 90, MaxHeightMm = 90 });
+
+        Assert.Empty(r.NotPlaced);
+        var p = r.Pages.SelectMany(x => x.Placements).OrderBy(x => x.ItemId).ToList();
+        Assert.Equal([(90, 60, 0.3), (60, 90, 1.5)], p.Select(x => (Math.Round(x.Width, 6), Math.Round(x.Height, 6), Math.Round(x.Scale, 6))));
+    }
+
+    [Fact]
+    public void SizeLimit_OnlyAWidth_AllTheSameWidth()
+    {
+        var items = new List<PrintItem> { new(1, 300, 200), new(2, 40, 60), new(3, 100, 100) };
+        var r = PrintLayout.Arrange(items, Options(PackingMode.Dense, rotate: false) with { MaxWidthMm = 50 });
+
+        var p = r.Pages.SelectMany(x => x.Placements).OrderBy(x => x.ItemId).ToList();
+        Assert.All(p, x => Assert.Equal(50, x.Width, 6));
+        Assert.Equal([33.333333, 75, 50], p.Select(x => Math.Round(x.Height, 6)));
+    }
+
+    [Fact]
+    public void SizeLimit_LargerThanThePage_ShrinkToFitStillApplies()
+    {
+        // Limited to 1000 mm high, the page has 287: scaled to the printable area, the scale stays relative to 100 × 150
+        var r = PrintLayout.Arrange([new PrintItem(1, 100, 150)], Options(PackingMode.CutFriendly, PageOrientation.Portrait) with { MaxHeightMm = 1000 });
+        var p = Assert.Single(Assert.Single(r.Pages).Placements);
+        Assert.True(p.Width <= 200 + Eps && p.Height <= 287 + Eps);
+        Assert.Equal(p.Width / 100, p.Scale, 6);
+
+        var strict = PrintLayout.Arrange([new PrintItem(1, 100, 150)], Options(PackingMode.CutFriendly, shrink: false) with { MaxHeightMm = 1000 });
+        Assert.Equal([1], strict.NotPlaced);
+    }
+
+    [Theory]
+    [InlineData(0.0)]
+    [InlineData(-5.0)]
+    [InlineData(double.NaN)]
+    public void SizeLimit_Invalid_PlacesNothing(double limit) =>
+        Assert.Equal(2, PrintLayout.Arrange(Many(2, 100, 150), Options(PackingMode.CutFriendly) with { MaxWidthMm = limit }).NotPlaced.Count);
+
     [Fact]
     public void Gap_IsRespected_EvenWhenItWouldOtherwiseFit()
     {
