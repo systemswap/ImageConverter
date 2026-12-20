@@ -74,6 +74,37 @@ public class PrintLayoutTests(ITestOutputHelper output)
         }
     }
 
+    // ------------------------------------------------------------ Centring
+
+    [Theory]
+    [InlineData(PackingMode.CutFriendly)]
+    [InlineData(PackingMode.Dense)]
+    public void SeveralPerPage_GroupCentred_OrAtTheTopLeft(PackingMode mode)
+    {
+        // Portrait A4, margin 5, gap 3 (printable 200 × 287): two photos 90 × 130 side by side → group 183 × 130
+        var items = Many(2, 90, 130);
+        var centred = PrintLayout.Arrange(items, Options(mode, PageOrientation.Portrait, rotate: false)).Pages[0].Placements;
+        Assert.Equal(5 + (200 - 183) / 2.0, centred.Min(p => p.X), 6);
+        Assert.Equal(5 + (287 - 130) / 2.0, centred.Min(p => p.Y), 6);
+
+        var corner = PrintLayout.Arrange(items, Options(mode, PageOrientation.Portrait, rotate: false)
+            with { CenterHorizontally = false, CenterVertically = false }).Pages[0].Placements;
+        Assert.Equal((5, 5), (corner.Min(p => p.X), corner.Min(p => p.Y)));
+
+        // Only horizontally: centred across, at the top margin
+        var across = PrintLayout.Arrange(items, Options(mode, PageOrientation.Portrait, rotate: false)
+            with { CenterVertically = false }).Pages[0].Placements;
+        Assert.Equal((5 + (200 - 183) / 2.0, 5), (Math.Round(across.Min(p => p.X), 6), Math.Round(across.Min(p => p.Y), 6)));
+    }
+
+    [Fact]
+    public void OnePerPage_NotCentred_AtTheTopLeftMargin()
+    {
+        var r = PrintLayout.Arrange(Many(1, 60, 60), Options(PackingMode.OnePerPage) with { CenterHorizontally = false, CenterVertically = false });
+        var p = Assert.Single(Assert.Single(r.Pages).Placements);
+        Assert.Equal((5, 5), (p.X, p.Y));
+    }
+
     // ------------------------------------------------------------ Size limits
 
     [Theory]

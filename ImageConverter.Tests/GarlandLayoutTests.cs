@@ -240,6 +240,32 @@ public class GarlandLayoutTests
     }
 
     [Fact]
+    public void NotCentred_RowsAtTheLeftMargin_BlockAtTheTop()
+    {
+        // 5 photos 80 × 60 in rows of 3 (3 × 80 + 2 × 4 = 248 ≤ 281): every row starts at the left margin, the first at the top
+        var p = PrintLayout.Arrange(Photos(5), Garland() with { CenterHorizontally = false, CenterVertically = false })
+            .Pages[0].Placements;
+        Assert.Equal((8, 8), (p[0].X, p[0].Y));
+        Assert.Equal(8, p[3].X, 6);                                       // second row also at the left
+        Assert.Equal(8 + 60 + 4, p[3].Y, 6);
+    }
+
+    [Fact]
+    public void Columns_CentringFollowsTheDirection()
+    {
+        // In columns "vertically" centres every column by itself, "horizontally" the group of columns
+        var o = Garland(width: 80, height: null, vertical: true, orientation: PageOrientation.Portrait);
+        var top = PrintLayout.Arrange(Photos(5), o with { CenterVertically = false }).Pages[0].Placements;
+        Assert.Equal(8, top[0].Y, 6);                                     // column at the top margin
+        Assert.Equal(8, top[4].Y, 6);                                     // second column too
+        Assert.Equal(8 + (194 - 164) / 2.0, top[0].X, 6);                 // the two columns still centred across
+
+        var left = PrintLayout.Arrange(Photos(5), o with { CenterHorizontally = false }).Pages[0].Placements;
+        Assert.Equal(8, left[0].X, 6);
+        Assert.Equal(8 + (281 - 252) / 2.0, left[0].Y, 6);                // column of 4 (4 × 60 + 3 × 4) centred on the height
+    }
+
+    [Fact]
     public void Automatic_TakesTheOrientationWithFewerSheets()
     {
         // Wide photos 3:1: landscape holds 1 per row (180 + 4 + 180 > 281) in 3 rows; portrait 1 per row in 4 rows

@@ -193,6 +193,11 @@ seinen Namen in allen Sprachen.
 - Papierformat (A4, A5, A3, Letter, 10×15 …), Hoch-/Querformat, Anzahl Kopien.
 - Bild größer als die bedruckbare Fläche: Hinweis plus Option „auf Seite verkleinern".
 - **Seitenvorschau** mit Rand und Anordnung, bevor gedruckt wird.
+- **Zentrieren** (0.12.38 beta), zwei Haken für jede Anordnung, voreingestellt an: waagerecht (zwischen linkem und rechtem
+  Rand, sonst am linken) und senkrecht (zwischen oberem und unterem, sonst am oberen). Mehrere pro Seite: die Bilder einer
+  Seite als Gruppe verschoben – Abstände und gerade Schnitte bleiben. Girlande: jede Reihe für sich waagerecht, die Reihen
+  zusammen senkrecht; in Spalten umgekehrt (jede Spalte senkrecht, die Spalten zusammen waagerecht). Vorher stand „Mehrere pro
+  Seite“ immer links oben.
 - **Maß** für jede Anordnung (0.12.36 beta; vorher nur bei der Girlande): „Jedes in seiner Größe“ (Druckgröße aus GRÖSSE)
   oder „Höchstgröße“ mit den Feldern Breite und Höhe.
   - Jedes Bild wird so groß, wie es in Breite × Höhe passt – was zuerst erreicht ist, gilt (Faktor = min(Breite/Bildbreite,

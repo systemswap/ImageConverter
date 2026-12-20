@@ -166,6 +166,12 @@ public partial class PrintDialogViewModel : ViewModelBase
 
     [ObservableProperty] public partial decimal GapMm { get; set; } = 4;
     [ObservableProperty] public partial bool AllowRotation { get; set; } = true;
+
+    /// <summary>Centre the images between the left and right margin (otherwise at the left margin).</summary>
+    [ObservableProperty] public partial bool CenterHorizontally { get; set; } = true;
+
+    /// <summary>Centre the images between the top and bottom margin (otherwise at the top margin).</summary>
+    [ObservableProperty] public partial bool CenterVertically { get; set; } = true;
     [ObservableProperty] public partial bool ShrinkToFit { get; set; } = true;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowCutMarks))]
@@ -225,6 +231,8 @@ public partial class PrintDialogViewModel : ViewModelBase
     partial void OnMarginMmChanged(decimal value) { Relayout(); OnPropertyChanged(nameof(HasMarginHint)); }
     partial void OnGapMmChanged(decimal value) => Relayout();
     partial void OnAllowRotationChanged(bool value) => Relayout();
+    partial void OnCenterHorizontallyChanged(bool value) => Relayout();
+    partial void OnCenterVerticallyChanged(bool value) => Relayout();
     partial void OnShrinkToFitChanged(bool value) => Relayout();
     partial void OnMaxWidthMmChanged(decimal? value) => Relayout();
     partial void OnMaxHeightMmChanged(decimal? value) => Relayout();
@@ -369,7 +377,9 @@ public partial class PrintDialogViewModel : ViewModelBase
         HasSizeLimit ? (double?)MaxHeightMm : null,
         int.TryParse(GarlandRows, out var rows) ? rows : 0,
         (double)GarlandRowGapMm,
-        GarlandVertical);
+        GarlandVertical,
+        CenterHorizontally,
+        CenterVertically);
 
     private void Relayout()
     {

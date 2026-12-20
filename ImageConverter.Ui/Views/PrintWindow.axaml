@@ -176,6 +176,14 @@
                                 <TextBlock Grid.Column="2" Classes="label" Text="mm" Margin="7,0,0,0" />
                             </Grid>
 
+                            <Grid Classes="row" ColumnDefinitions="76,Auto,Auto">
+                                <TextBlock Grid.Column="0" Classes="label" VerticalAlignment="Center" Text="{l:T 'Zentrieren'}" />
+                                <CheckBox Grid.Column="1" IsChecked="{Binding CenterHorizontally}" Content="{l:T 'waagerecht'}" Margin="0,0,14,0"
+                                          ToolTip.Tip="{l:T 'Die Bilder jeder Seite in die Mitte zwischen linkem und rechtem Rand rücken, sonst an den linken Rand. Bei der Girlande jede Reihe für sich.'}" />
+                                <CheckBox Grid.Column="2" IsChecked="{Binding CenterVertically}" Content="{l:T 'senkrecht'}"
+                                          ToolTip.Tip="{l:T 'Die Bilder jeder Seite in die Mitte zwischen oberem und unterem Rand rücken, sonst an den oberen Rand. Bei der Girlande in Spalten jede Spalte für sich.'}" />
+                            </Grid>
+
                             <StackPanel Spacing="2">
                                 <CheckBox IsChecked="{Binding AllowRotation}" IsVisible="{Binding IsNotGarland}" Content="{l:T 'Bilder drehen, wenn es Platz spart'}"
                                           ToolTip.Tip="{l:T 'Ein Bild darf quer liegen, wenn dadurch weniger Seiten nötig sind. Bei Gleichstand bleiben Fotos aufrecht.'}" />
