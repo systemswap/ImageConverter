@@ -60,6 +60,13 @@
                                           IsEnabled="{Binding ColorAvailable}"
                                           ToolTip.Tip="{Binding ColorHint}" ToolTip.ShowOnDisabled="True" />
                             </Grid>
+                            <Grid Classes="row" ColumnDefinitions="76,*,Auto">
+                                <TextBlock Grid.Column="0" Classes="label" Text="{l:T 'Auflösung'}" />
+                                <ComboBox Grid.Column="1" HorizontalAlignment="Stretch"
+                                          ItemsSource="{Binding DpiChoices}" SelectedItem="{Binding PrintDpi}"
+                                          ToolTip.Tip="{l:T 'Mit wie vielen Bildpunkten pro Zoll jedes Bild für den Druck gerechnet wird – in einem Schritt aus dem Original: verkleinert mit Lanczos3, vergrößert mit Mitchell. 300 reicht beim normalen Betrachten; 600 nur für feine Schrift oder Linien aus der Nähe, das PDF wird dann deutlich größer.'}" />
+                                <TextBlock Grid.Column="2" Classes="label" Text="ppi" Margin="7,0,0,0" />
+                            </Grid>
                             <Grid Classes="row" ColumnDefinitions="76,*">
                                 <TextBlock Grid.Column="0" Classes="label" Text="{l:T 'Seiten'}" />
                                 <ComboBox Classes="tr" Grid.Column="1" HorizontalAlignment="Stretch"

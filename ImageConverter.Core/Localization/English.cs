@@ -488,6 +488,7 @@ public static class English
         ["Reihen"] = "Rows",
         ["Jedes in seiner Größe"] = "Each in its own size",
         ["Höchstgröße"] = "Maximum size",
+        ["Mit wie vielen Bildpunkten pro Zoll jedes Bild für den Druck gerechnet wird – in einem Schritt aus dem Original: verkleinert mit Lanczos3, vergrößert mit Mitchell. 300 reicht beim normalen Betrachten; 600 nur für feine Schrift oder Linien aus der Nähe, das PDF wird dann deutlich größer."] = "How many pixels per inch every image is computed with for the print – in one step from the original: reduced with Lanczos3, enlarged with Mitchell. 300 is enough at normal viewing distance; 600 only for fine text or lines seen up close, the PDF then becomes considerably larger.",
         ["Höchstens"] = "At most",
         ["offen"] = "open",
         ["Jedes in seiner Größe: die Druckgröße, die unter GRÖSSE eingestellt ist. Höchstgröße: jedes Bild so groß, wie es in Breite × Höhe passt – was zuerst erreicht ist, gilt, das andere Maß folgt dem Seitenverhältnis."] = "Each in its own size: the print size set under SIZE. Maximum size: every image as large as it fits into width × height – whichever is reached first applies, the other dimension follows the aspect ratio.",

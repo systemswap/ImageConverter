@@ -22,48 +22,49 @@ public static class PrintDocument
     public static PrintItem ToItem(int id, ExportOptions o) =>
         new(id, o.Width / (double)Math.Max(1, o.Dpi) * MmPerInch, o.Height / (double)Math.Max(1, o.Dpi) * MmPerInch);
 
+    /// <summary>Print resolution offered as the default: the limit of the eye at normal viewing distance.</summary>
+    public const int DefaultDpi = 300;
+
     /// <summary>
-    /// Renders the image for one placement with the same chain as the export (size, denoising, sharpening),
-    /// always in sRGB and without metadata; scaled down and rotated as required.
+    /// Renders the image for one placement with the same chain as the export (denoising, Tools, sharpening, grain), always
+    /// in sRGB and without metadata, at <paramref name="dpi"/> for the printed size of the placement, and rotated as
+    /// required.
     /// </summary>
-    /// <param name="source">Source image; it is not modified.</param>
-    /// <param name="o">Export settings of the image.</param>
-    /// <param name="p">Placement on the page; <see cref="Placement.Scale"/> below 1 reduces the pixel size at the same DPI.</param>
+    /// <remarks>
+    /// The pixels are computed in one step from the image itself, never from the export size: an image whose print size
+    /// is scaled down to the page keeps the print resolution (a photo stating 72 DPI would otherwise be printed with 72
+    /// pixels per inch although it has pixels for far more, see the error memory, "Druck: verkleinerte Bilder mit 72 ppi").
+    /// The filter follows the direction (<see cref="PrintFilter"/>), not the method chosen for the export.
+    /// </remarks>
+    /// <param name="source">Source image (geometry and frame applied); it is not modified.</param>
+    /// <param name="o">Export settings of the image; size, filter and DPI are replaced for the print.</param>
+    /// <param name="p">Placement on the page; its printed size in millimetres determines the pixels.</param>
     /// <param name="grayscale">Black and white: converts the image itself to greyscale, which also works when a
     /// printer driver ignores the "monochrome" option, and in the PDF.</param>
-    /// <param name="minDpi">Size limit: at least this resolution for the printed size of the placement, because there the
-    /// size comes from the limit and not from the image's DPI setting; 0 = as set.</param>
+    /// <param name="dpi">Print resolution in pixels per inch.</param>
     /// <returns>JPEG (quality 95, without chroma subsampling), or PNG if the image has transparency; 8 bits per channel.</returns>
-    public static byte[] RenderForPrint(MagickImage source, ExportOptions o, Placement p, bool grayscale = false, int minDpi = 0)
+    public static byte[] RenderForPrint(MagickImage source, ExportOptions o, Placement p, bool grayscale = false, int dpi = DefaultDpi)
     {
-        var options = o with { Color = ColorMode.ConvertToSrgb, Metadata = MetadataMode.RemoveAll };
-        if (minDpi > 0)
+        dpi = Math.Max(1, dpi);
+        var (wMm, hMm) = p.Rotated ? (p.Height, p.Width) : (p.Width, p.Height);
+        var w = Math.Max(1, (int)Math.Round(wMm / MmPerInch * dpi));
+        var h = Math.Max(1, (int)Math.Round(hMm / MmPerInch * dpi));
+        uint sw, sh;
+        lock (source) (sw, sh) = (source.Width, source.Height);
+        // Sharpening radius and grain are set for the export size; scaled with the image they look the same on paper
+        var factor = w / (double)Math.Max(1, o.Width);
+        var options = o with
         {
-            // Pixels for the printed size at the resolution; grain and sharpening scale with the image
-            var dpi = Math.Max(Math.Max(1, o.Dpi), minDpi);
-            var (wMm, hMm) = p.Rotated ? (p.Height, p.Width) : (p.Width, p.Height);
-            var w = Math.Max(1, (int)Math.Round(wMm / MmPerInch * dpi));
-            var factor = w / (double)Math.Max(1, o.Width);
-            options = options with
-            {
-                Width = w,
-                Height = Math.Max(1, (int)Math.Round(hMm / MmPerInch * dpi)),
-                Dpi = dpi,
-                SharpenSigma = o.SharpenSigma * factor,
-                GrainScale = o.GrainScale * factor,
-            };
-        }
-        else if (p.Scale < 1)
-        {
-            // Printed smaller, so also render with correspondingly fewer pixels (same DPI).
-            options = options with
-            {
-                Width = Math.Max(1, (int)Math.Round(o.Width * p.Scale)),
-                Height = Math.Max(1, (int)Math.Round(o.Height * p.Scale)),
-                SharpenSigma = o.SharpenSigma * p.Scale,
-                GrainScale = o.GrainScale * p.Scale,   // grain as on the scaled-down export
-            };
-        }
+            Width = w,
+            Height = h,
+            Dpi = dpi,
+            Filter = PrintFilter(sw, sh, w, h),
+            SharpenSigma = o.SharpenSigma * factor,
+            GrainScale = o.GrainScale * factor,
+            Upscaled = null,   // no AI upscaler for the print: it would take far too long
+            Color = ColorMode.ConvertToSrgb,
+            Metadata = MetadataMode.RemoveAll,
+        };
 
         using var img = ImageExporter.Render(source, options);
         if (p.Rotated)
@@ -95,6 +96,19 @@ public static class PrintDocument
 
         return img.ToByteArray();
     }
+
+    /// <summary>
+    /// Filter for the print: Lanczos3 when reducing (keeps fine detail sharp), Mitchell when enlarging (B = C = 1/3, the
+    /// balance between blur, ringing and jaggies found best in D. P. Mitchell, A. N. Netravali, "Reconstruction Filters in
+    /// Computer Graphics", SIGGRAPH 1988; Lanczos would add bright halos at edges).
+    /// </summary>
+    /// <param name="sourceWidth">Width of the source in pixels.</param>
+    /// <param name="sourceHeight">Height of the source in pixels.</param>
+    /// <param name="width">Width to print in pixels.</param>
+    /// <param name="height">Height to print in pixels.</param>
+    /// <returns>Mitchell if the print has more pixels than the source, otherwise Lanczos3.</returns>
+    public static ResampleFilter PrintFilter(uint sourceWidth, uint sourceHeight, int width, int height) =>
+        (long)width * height > (long)sourceWidth * sourceHeight ? ResampleFilter.Mitchell : ResampleFilter.Lanczos3;
 
     /// <summary>
     /// Writes the page layout as a PDF.

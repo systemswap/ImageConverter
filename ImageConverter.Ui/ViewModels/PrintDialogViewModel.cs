@@ -75,9 +75,8 @@ public partial class PrintDialogViewModel : ViewModelBase
     internal static readonly string[] SizeLabels = ["Jedes in seiner Größe", "Höchstgröße"];
     internal static readonly string[] DirectionLabels = ["Reihen – waagerecht", "Spalten – senkrecht"];
 
-    /// <summary>With a size limit images are printed at least this sharp, because their size comes from the limit and not
-    /// from the DPI setting of the image.</summary>
-    internal const int LimitDpi = 300;
+    /// <summary>Print resolution in pixels per inch: 300 is enough at normal viewing distance, 600 for fine lines up close.</summary>
+    internal static readonly string[] DpiLabels = ["300", "600"];
     internal static readonly string[] ColorModeLabels = ["Farbe", "Schwarzweiß"];
     internal static readonly string[] DuplexLabels = ["Einseitig", "Doppelseitig — lange Kante", "Doppelseitig — kurze Kante"];
 
@@ -87,6 +86,10 @@ public partial class PrintDialogViewModel : ViewModelBase
     public IReadOnlyList<string> DuplexModes => DuplexLabels;
     public IReadOnlyList<string> RowChoices => RowLabels;
     public IReadOnlyList<string> SizeChoices => SizeLabels;
+    public IReadOnlyList<string> DpiChoices => DpiLabels;
+
+    /// <summary>Resolution every image is computed at for its printed size (see <see cref="PrintDocument.RenderForPrint"/>).</summary>
+    [ObservableProperty] public partial string PrintDpi { get; set; } = DpiLabels[0];
     public IReadOnlyList<string> DirectionChoices => DirectionLabels;
 
     [ObservableProperty]
@@ -430,12 +433,12 @@ public partial class PrintDialogViewModel : ViewModelBase
                 SelectedColorMode == ColorModes[1]);
 
             // Image for a placement: from the history or freshly loaded, as for the export
-            var minDpi = options.MaxWidthMm is not null || options.MaxHeightMm is not null ? LimitDpi : 0;
+            var dpi = int.TryParse(PrintDpi, out var d) ? d : PrintDocument.DefaultDpi;
             byte[] ImageFor(Placement p)
             {
                 var source = sources[p.ItemId];
                 var (image, owned, _, _) = _main.GetImageAsync(source.Path).GetAwaiter().GetResult();
-                try { return PrintDocument.RenderForPrint(image, source.Options, p, settings.Grayscale, minDpi); }
+                try { return PrintDocument.RenderForPrint(image, source.Options, p, settings.Grayscale, dpi); }
                 finally { if (owned) image.Dispose(); }
             }
 

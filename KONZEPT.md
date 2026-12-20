@@ -178,6 +178,11 @@ seinen Namen in allen Sprachen.
 
 - Neben „Exportieren" ein **„Drucken"** — gedruckt wird in der eingestellten Größe
   (Pixel bzw. mm bei der gewählten DPI), mit Schärfe/Entrauschen wie beim Export.
+- **Druckauflösung** (0.12.37 beta): Jedes Bild wird für seine gedruckte Größe mit 300 ppi (voreingestellt) oder 600 ppi
+  gerechnet, in einem Schritt aus dem Original – nicht aus der Exportgröße, sonst würde ein verkleinertes 72-DPI-Foto mit
+  72 ppi gedruckt (Fehlergedächtnis #133). Filter fest nach Richtung: Lanczos3 beim Verkleinern, Mitchell beim Vergrößern
+  (B = C = 1/3, Mitchell/Netravali 1988); das Verfahren aus GRÖSSE gilt beim Druck nicht, KI-Scaler werden nicht benutzt
+  (zu langsam). 600 ppi lohnt nur für feine Schrift oder Linien aus der Nähe.
 - **Mehrere Bilder:** Auswahl zwischen
   - **„So viele wie möglich auf eine Seite"** — Bilder in ihrer Druckgröße auf der Seite
     anordnen (Reihen von links nach rechts, mit einstellbarem Abstand), neue Seite erst,
@@ -198,8 +203,7 @@ seinen Namen in allen Sprachen.
     = jedes in seiner Größe.
   - Breite und Höhe gelten für das aufrecht stehende Bild; „Bilder drehen, wenn es Platz spart“ dreht danach.
   - `PrintLayout.WithinLimits` skaliert vorab, die Anordnungen rechnen danach wie mit Bildern in eigener Größe;
-    `Placement.Scale` bezieht sich wieder auf die Druckgröße. Mit Höchstgröße wird mit mindestens 300 DPI gerechnet, weil die
-    Größe dann aus dem Maß kommt und nicht aus der DPI des Bildes.
+    `Placement.Scale` bezieht sich wieder auf die Druckgröße.
 - **Girlande** (umgesetzt in 0.12.29 beta, Anordnung im Druckfenster): Bilder in ihrer Reihenfolge, nie gedreht.
   - **Richtung** (0.12.34 beta): Reihen von links nach rechts, untereinander; oder Spalten von oben nach unten,
     nebeneinander. Spalten rechnet `PrintLayout` als Reihen auf dem an der Diagonale gespiegelten Blatt – dieselben Regeln

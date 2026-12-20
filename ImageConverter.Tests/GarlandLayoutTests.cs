@@ -1,6 +1,4 @@
-using ImageConverter.Core.Imaging;
 using ImageConverter.Core.Printing;
-using ImageMagick;
 
 namespace ImageConverter.Tests;
 
@@ -249,19 +247,5 @@ public class GarlandLayoutTests
         var portrait = PrintLayout.Arrange(Photos(12, 300, 100), Garland(orientation: PageOrientation.Portrait));
         var landscape = PrintLayout.Arrange(Photos(12, 300, 100), Garland(orientation: PageOrientation.Landscape));
         Assert.Equal(Math.Min(portrait.Pages.Count, landscape.Pages.Count), auto.Pages.Count);
-    }
-
-    [Fact]
-    public void RenderForPrint_Garland_UsesAtLeast300Dpi()
-    {
-        // 72 DPI setting, 4000 × 3000 px; printed 80 × 60 mm → 945 × 709 px at 300 DPI, not 227 × 170 at 72
-        using var image = new MagickImage(MagickColors.Gray, 4000, 3000);
-        var o = new ExportOptions(OutputFormat.Png, 90, false, 4000, 3000, ResampleFilter.Lanczos3, false,
-            0, 0, 1, 72, MetadataMode.RemoveAll, ColorMode.ConvertToSrgb, new Adjustments());
-        var p = new Placement(1, 0, 0, 80, 60, false, 80 / (4000 / 72.0 * 25.4));
-
-        using var printed = new MagickImage(PrintDocument.RenderForPrint(image, o, p, minDpi: 300));
-        Assert.Equal(945u, printed.Width);
-        Assert.Equal(709u, printed.Height);
     }
 }

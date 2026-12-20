@@ -3238,3 +3238,25 @@ Test oder Nachweis.
   `ThreeMfReaderTests.ProductionExtension_ObjectsInOtherParts_ArePlaced`, `…_PartInAnotherUnit_IsConverted`,
   `…_MissingPart_NamesThePart` (alle drei schlagen mit dem alten Leser fehl); dazu die echte Datei im Prüfprogramm
   (0,6 s, geschlossenes Netz, 3 252 Flächen).
+
+## 133. Druck: verkleinerte Bilder mit 72 ppi
+
+- **Entdeckt:** 20.12.2026 in 0.12.36-beta bei der Durchsicht des Druckwegs (Frage des Benutzers nach Filter und DPI beim
+  Skalieren). Vorhanden seit dem Druckdialog (0.4.10). **Behoben:** 0.12.37-beta.
+- **Was:** „Jedes in seiner Größe“ mit „Zu große Bilder verkleinern“: Ein Foto, das in der Datei 72 DPI angibt (üblich bei
+  Kamera- und Handyfotos, und die Vorgabe ohne Angabe), ist in seiner Druckgröße über einen Meter breit und wird auf das Blatt
+  verkleinert. Gedruckt wurde es dann mit 72 Bildpunkten pro Zoll, obwohl das Original genug Pixel für 300 und mehr hat –
+  sichtbar grob.
+- **Warum:** `RenderForPrint` verkleinerte bei `Placement.Scale < 1` die Pixelzahl der Exportgröße um denselben Faktor („gleiche
+  DPI“). Die DPI der Datei bestimmte so die Druckauflösung. Nur die Girlande rechnete mit mindestens 300 DPI.
+- **Lösung:** Jedes Bild wird für seine gedruckte Größe mit der Druckauflösung aus dem Druckfenster gerechnet (300 ppi
+  voreingestellt, 600 wählbar), in einem Schritt aus dem Original – nie aus der Exportgröße. Der Filter richtet sich nach der
+  Richtung (Lanczos3 beim Verkleinern, Mitchell beim Vergrößern), nicht nach dem Verfahren für den Export; KI-Scaler werden
+  beim Druck nicht benutzt (zu langsam). Verworfen: „mindestens 300 DPI“ nur beim Verkleinern – dann hinge die Auflösung je nach
+  Bild weiter an der Datei-DPI, und der Druck wäre nicht vorhersagbar.
+- **Nicht tun:** die Pixelzahl für den Druck aus der Exportgröße und `Scale` ableiten; die DPI der Datei als Druckauflösung
+  nehmen.
+- **Wo im Code:** `PrintDocument.RenderForPrint`, `PrintDocument.PrintFilter`, `PrintDialogViewModel.PrintDpi`. **Test:**
+  `PrintDocumentTests.ShrunkPlacement_KeepsThePrintResolution_NotTheDpiOfTheFile` (alter Code: 227 × 170 statt 945 × 709 px),
+  `…Dpi600_DoublesThePixels`, `…OwnSize_AtThePrintResolution_KeepsTheExportPixels`, `…PrintFilter_…`; dazu das Prüfprogramm
+  mit zwei PDFs im echten Druckfenster (300 bzw. 600 ppi laut `pdfimages`).

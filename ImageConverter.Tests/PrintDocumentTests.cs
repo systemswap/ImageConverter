@@ -75,13 +75,48 @@ public class PrintDocumentTests
     }
 
     [Fact]
-    public void ShrunkPlacement_RendersFewerPixels_SameDpi()
+    public void ShrunkPlacement_KeepsThePrintResolution_NotTheDpiOfTheFile()
     {
-        using var big = new MagickImage(MagickColors.SkyBlue, 1000, 800);
-        var p = new Placement(1, 0, 0, 1, 1, Rotated: false, Scale: 0.5);
+        // Error memory "Druck: verkleinerte Bilder mit 72 ppi": 4000 × 3000 px stating 72 DPI (1411 × 1058 mm), scaled to
+        // 80 × 60 mm on the page → 945 × 709 px at 300 DPI, not 227 × 170 (72 ppi) as before
+        using var image = new MagickImage(MagickColors.Gray, 4000, 3000);
+        var p = new Placement(1, 0, 0, 80, 60, false, 80 / (4000 / 72.0 * 25.4));
 
-        using var back = new MagickImage(PrintDocument.RenderForPrint(big, Opt(1000, 800), p));
+        using var printed = new MagickImage(PrintDocument.RenderForPrint(image, Opt(4000, 3000, dpi: 72), p));
 
-        Assert.Equal((500u, 400u), (back.Width, back.Height));
+        Assert.Equal((945u, 709u), (printed.Width, printed.Height));
+        Assert.Equal(300, printed.Density.X, 0);
     }
+
+    [Fact]
+    public void Dpi600_DoublesThePixels()
+    {
+        using var image = new MagickImage(MagickColors.Gray, 4000, 3000);
+        var p = new Placement(1, 0, 0, 25.4, 25.4 * 0.75, false, 1);
+
+        using var printed = new MagickImage(PrintDocument.RenderForPrint(image, Opt(4000, 3000), p, dpi: 600));
+
+        Assert.Equal((600u, 450u), (printed.Width, printed.Height));
+    }
+
+    [Fact]
+    public void OwnSize_AtThePrintResolution_KeepsTheExportPixels()
+    {
+        // 1181 × 1772 px at 300 DPI = 100 × 150 mm, printed unscaled at 300 DPI: exactly the export size
+        using var image = new MagickImage(MagickColors.Gray, 2000, 3000);
+        var o = Opt(1181, 1772);
+        var item = PrintDocument.ToItem(1, o);
+        var p = new Placement(1, 0, 0, item.WidthMm, item.HeightMm, false, 1);
+
+        using var printed = new MagickImage(PrintDocument.RenderForPrint(image, o, p));
+
+        Assert.Equal((1181u, 1772u), (printed.Width, printed.Height));
+    }
+
+    [Theory]
+    [InlineData(4000u, 3000u, 945, 709, ResampleFilter.Lanczos3)]   // reducing
+    [InlineData(945u, 709u, 945, 709, ResampleFilter.Lanczos3)]     // same size
+    [InlineData(400u, 300u, 945, 709, ResampleFilter.Mitchell)]     // enlarging
+    public void PrintFilter_Lanczos3WhenReducing_MitchellWhenEnlarging(uint sw, uint sh, int w, int h, ResampleFilter expected) =>
+        Assert.Equal(expected, PrintDocument.PrintFilter(sw, sh, w, h));
 }
