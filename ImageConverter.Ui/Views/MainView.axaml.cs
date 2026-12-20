@@ -46,6 +46,8 @@ public partial class MainView : UserControl
             _vm.CopyTextRequested -= OnCopyTextRequested;
             _vm.ChoiceRequested -= OnChoiceRequested;
             _vm.VisibleImageArea = null;
+            _vm.PickProjectSave = null;
+            _vm.PickProjectOpen = null;
         }
 
         _vm = DataContext as MainViewModel;
@@ -59,6 +61,8 @@ public partial class MainView : UserControl
             _vm.CopyTextRequested += OnCopyTextRequested;
             _vm.ChoiceRequested += OnChoiceRequested;
             _vm.VisibleImageArea = () => Crop.VisibleImageRect();
+            _vm.PickProjectSave = PickProjectSaveAsync;
+            _vm.PickProjectOpen = PickProjectOpenAsync;
         }
     }
 
@@ -87,6 +91,38 @@ public partial class MainView : UserControl
         _settings.Closed += (_, _) => _settings = null;
         _settings.Show(owner);
         return Task.CompletedTask;
+    }
+
+    /// <summary>File type of project files in the dialogs, in the current language.</summary>
+    private static FilePickerFileType ProjectFileType() =>
+        new(Tr.T("ImageConverter-Projekt")) { Patterns = ["*" + Projects.ProjectFile.Extension] };
+
+    /// <summary>Where to save a project file; null if cancelled.</summary>
+    private async Task<string?> PickProjectSaveAsync(string suggestedName)
+    {
+        if (TopLevel.GetTopLevel(this)?.StorageProvider is not { } storage) return null;
+        var file = await storage.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = Tr.T("Projektdatei speichern"),
+            SuggestedFileName = suggestedName,
+            DefaultExtension = Projects.ProjectFile.Extension.TrimStart('.'),
+            FileTypeChoices = [ProjectFileType()],
+            ShowOverwritePrompt = true,
+        });
+        return file?.TryGetLocalPath();
+    }
+
+    /// <summary>The project file to import; null if cancelled.</summary>
+    private async Task<string?> PickProjectOpenAsync()
+    {
+        if (TopLevel.GetTopLevel(this)?.StorageProvider is not { } storage) return null;
+        var files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = Tr.T("Projektdatei importieren"),
+            AllowMultiple = false,
+            FileTypeFilter = [ProjectFileType(), FilePickerFileTypes.All],
+        });
+        return files.Count > 0 ? files[0].TryGetLocalPath() : null;
     }
 
     /// <summary>Shows a modal prompt with several answers and returns the chosen index, −1 if none was chosen.</summary>

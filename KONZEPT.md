@@ -469,6 +469,24 @@ Gesichtsmodell? Gewicht der PiSA-Regler (λpix/λsem kosten einen zweiten UNet-L
 
 ---
 
+### P. Projektdatei (Teil A umgesetzt in 0.12.31 beta)
+
+- Unten links „PROJEKTDATEI“ mit „Speichern …“ und „Importieren …“ (gespiegelt zu Spenden/Drucken/Exportieren).
+- **Speichern:** bei mehreren Bildern die Frage „Alle geöffneten Bilder (n)“ oder „Nur das angezeigte Bild“; jedes Bild mit
+  seinen eigenen Einstellungen (alle Regler, Größe, DPI, Format, Ziel, KI-Vergrößern-Einstellungen, ausgeschaltete Schritte),
+  seiner Geometrie (Drehen, Spiegeln, Zuschnitt, Entzerren, Gewölbtes Blatt samt Gitter der KI-Begradigung) und seinem Rahmen,
+  dazu „Gleiche Einstellungen für alle Bilder“ und das angezeigte Bild.
+- **Importieren:** öffnet genau die Bilder der Datei (ersetzt die geöffneten, ohne die übrigen Bilder des Ordners), jedes mit
+  seinen Einstellungen; kein Rückgängig-Schritt dafür. Bilder werden zuerst relativ zur Projektdatei gesucht (Ordner samt Datei
+  verschoben), dann über den vollen Pfad; fehlende werden genannt. Geometrie noch nicht angezeigter Bilder gilt sofort für Export
+  und Druck.
+- **Format:** JSON (`.icproj`, `ProjectFile`), mit Formatname und Versionsnummer; Felder einer späteren Fassung werden
+  übergangen, fehlende bekommen den Startwert; beschädigte, fremde oder neuere Dateien geben eine Meldung.
+- **Teil B (offen):** die angewendeten Bildschritte KI-Verbessern, Gesichter, Entfernen und Hintergrund. Sie liegen im
+  gemeinsamen Rückgängig-Verlauf und merken sich nur, wie sie rechnen; für die Datei bekommt jeder eine speicherbare
+  Beschreibung (Modell, Werte, Pinselstriche) und wird beim Importieren bei Bedarf neu gerechnet. Bis dahin sagt das Speichern,
+  dass sie fehlen.
+
 ## 2. Was ein einfacher Konverter noch braucht
 
 1. **Live-Vorschau mit Vorher/Nachher** — umgesetzt als Trennlinie zum Schieben (0.4.37):

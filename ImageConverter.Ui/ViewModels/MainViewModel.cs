@@ -208,7 +208,12 @@ public partial class MainViewModel : ViewModelBase
     /// </summary>
     /// <param name="paths">Paths of image files and folders.
     /// </summary>
-    public async Task OpenAsync(IEnumerable<string> paths)
+    public Task OpenAsync(IEnumerable<string> paths) => OpenAsync(paths, withFolder: true);
+
+    /// <summary>Opens images; with <paramref name="withFolder"/> a single picture brings the other pictures of its folder along.</summary>
+    /// <param name="paths">Files and folders.</param>
+    /// <param name="withFolder">false = exactly the given images (opening a project file).</param>
+    internal async Task OpenAsync(IEnumerable<string> paths, bool withFolder)
     {
         var found = new List<string>();
         var skipped = new List<string>();
@@ -240,7 +245,7 @@ public partial class MainViewModel : ViewModelBase
         // brings the other pictures of its folder along, for browsing with the arrow keys; it is shown first.
         var chosen = new HashSet<string>(found, StringComparer.Ordinal);
         var start = 0;
-        if (found.Count == 1 && skipped.Count == 0 && File.Exists(found[0]) && FolderOf(found[0]) is { Count: > 1 } siblings)
+        if (withFolder && found.Count == 1 && skipped.Count == 0 && File.Exists(found[0]) && FolderOf(found[0]) is { Count: > 1 } siblings)
         {
             start = siblings.FindIndex(p => string.Equals(p, found[0], StringComparison.Ordinal));
             if (start >= 0) found = siblings;
@@ -297,7 +302,7 @@ public partial class MainViewModel : ViewModelBase
     /// </summary>
     internal bool PreselectForExport(string path) =>
         ApplyToAll || _chosen.Contains(path)
-        || _histories.TryGetValue(path, out var h) && h.IsEdited
+        || _histories.TryGetValue(path, out var h) && h.IsEdited || _projectRecipes.ContainsKey(path) || _frames.ContainsKey(path)
         || _undo.Any(s => s.FilePath == path);
 
     [RelayCommand(CanExecute = nameof(CanBrowse))]
@@ -342,6 +347,7 @@ public partial class MainViewModel : ViewModelBase
                     Dpi = loaded.Dpi,
                 };
                 _histories[path] = history;
+                if (_projectRecipes.Remove(path, out var projected)) history.Recipe = projected;   // geometry from a project file
                 isNew = true;
             }
 

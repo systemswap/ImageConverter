@@ -155,7 +155,7 @@ public partial class MainViewModel
     // ------------------------------------------------------------- Export
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(ExportCommand), nameof(PrintCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ExportCommand), nameof(PrintCommand), nameof(SaveProjectCommand))]
     public partial bool IsExporting { get; set; }
 
     [ObservableProperty] public partial string? StatusMessage { get; set; }

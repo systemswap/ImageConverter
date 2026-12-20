@@ -205,12 +205,13 @@ public partial class MainViewModel
         }
 
         var loaded = await ImageLoader.LoadAsync(path);
-        if (await Task.Run(() => FramedCopy(path, loaded.Image)) is { } framedLoaded)
+        var shaped = await Task.Run(() => WithProjectGeometry(path, loaded.Image));   // geometry from a project file, not shown yet
+        if (await Task.Run(() => FramedCopy(path, shaped)) is { } framedLoaded)
         {
-            loaded.Image.Dispose();
+            shaped.Dispose();
             return (framedLoaded, true, loaded.FileBytes, loaded.Dpi);
         }
-        return (loaded.Image, true, loaded.FileBytes, loaded.Dpi);
+        return (shaped, true, loaded.FileBytes, loaded.Dpi);
     }
 
     /// <summary>
@@ -221,7 +222,7 @@ public partial class MainViewModel
     internal async Task<(int Width, int Height, double Dpi, byte[] Thumb, int ThumbWidth, int ThumbHeight)> GetListEntryAsync(string path,
         int thumbSize)
     {
-        if (!_histories.ContainsKey(path) && FrameOf(path) is null && await ImageLoader.ProbeAsync(path) is { } probe)
+        if (!_histories.ContainsKey(path) && FrameOf(path) is null && !_projectRecipes.ContainsKey(path) && await ImageLoader.ProbeAsync(path) is { } probe)
         {
             using var small = await ImageLoader.LoadThumbnailAsync(path, thumbSize);
             var bgra = await Task.Run(() => ImageOps.ToDisplayBgra(small));

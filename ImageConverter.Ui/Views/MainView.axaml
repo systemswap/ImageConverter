@@ -95,10 +95,21 @@
         <!-- ============================================================ -->
         <Border DockPanel.Dock="Bottom" Classes="bar" BorderThickness="0,1,0,0" Padding="12,10" IsEnabled="{Binding IsIdle}"
                 IsVisible="{Binding !IsFullScreen}">
-            <Grid ColumnDefinitions="*,Auto,Auto,Auto">
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto">
+                <!-- Projektdatei: unten links, gespiegelt zu Spenden/Drucken/Exportieren rechts -->
+                <Grid Grid.Column="0" RowDefinitions="Auto,Auto" ColumnDefinitions="Auto,Auto" VerticalAlignment="Center" Margin="0,0,16,0">
+                    <TextBlock Grid.Row="0" Grid.ColumnSpan="2" Classes="label" FontSize="11" FontWeight="SemiBold"
+                               VerticalAlignment="Center" Margin="2,0,0,6" Text="{l:T 'PROJEKTDATEI'}" />
+                    <Button Grid.Row="1" Grid.Column="0" Classes="subtle" Content="{l:T 'Speichern …'}" Margin="0,0,8,0"
+                            Command="{Binding SaveProjectCommand}"
+                            ToolTip.Tip="{l:T 'Alle Einstellungen der Bilder – Größe, Regler, Geometrie, Rahmen – in einer Projektdatei speichern, um später daran weiterzuarbeiten.'}" />
+                    <Button Grid.Row="1" Grid.Column="1" Classes="subtle" Content="{l:T 'Importieren …'}"
+                            Command="{Binding ImportProjectCommand}"
+                            ToolTip.Tip="{l:T 'Eine Projektdatei öffnen: Ihre Bilder werden geöffnet, jedes mit seinen gespeicherten Einstellungen. Die geöffneten Bilder werden dabei ersetzt.'}" />
+                </Grid>
                 <!-- Meldung (Ergebnis des letzten Exports, Vorschläge …): bricht um, statt unter „Ziel“ und die Knöpfe zu
                      laufen — höchstens drei Zeilen, der ganze Text als Tooltip -->
-                <Grid Grid.Column="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,12,0" VerticalAlignment="Center"
+                <Grid Grid.Column="1" ColumnDefinitions="Auto,*,Auto" Margin="0,0,12,0" VerticalAlignment="Center"
                       IsVisible="{Binding StatusMessage, Converter={x:Static ObjectConverters.IsNotNull}}">
                     <TextBlock Grid.Column="0" Classes="good" Text="✓" FontSize="14" VerticalAlignment="Center" Margin="0,0,10,0" />
                     <TextBlock Grid.Column="1" Classes="hint" FontSize="12" VerticalAlignment="Center"
@@ -109,7 +120,7 @@
                             IsVisible="{Binding LastExportFolder, Converter={x:Static ObjectConverters.IsNotNull}}" />
                 </Grid>
                 <!-- Speichern: ein Balken über alle Schritte, darunter der laufende Schritt -->
-                <StackPanel Grid.Column="0" HorizontalAlignment="Left" VerticalAlignment="Center" Spacing="3"
+                <StackPanel Grid.Column="1" HorizontalAlignment="Left" VerticalAlignment="Center" Spacing="3"
                             Margin="0,0,12,0" IsVisible="{Binding IsExporting}">
                     <ProgressBar Value="{Binding ExportProgress}" Maximum="100" Width="240"
                                  Height="4" MinHeight="4" HorizontalAlignment="Left" />
@@ -117,10 +128,10 @@
                                TextTrimming="CharacterEllipsis" MaxWidth="320" />
                 </StackPanel>
 
-                <TextBlock Grid.Column="1" Classes="label" Margin="0,0,8,8" VerticalAlignment="Bottom" Text="{l:T 'Ziel'}" />
+                <TextBlock Grid.Column="2" Classes="label" Margin="0,0,8,8" VerticalAlignment="Bottom" Text="{l:T 'Ziel'}" />
 
                 <!-- Zielordner: Klick wählt einen Ordner, ✕ setzt auf „neben dem Original" zurück -->
-                <Border Grid.Column="2" VerticalAlignment="Bottom"
+                <Border Grid.Column="3" VerticalAlignment="Bottom"
                         Background="{DynamicResource SurfaceAltBrush}"
                         BorderBrush="{DynamicResource BorderBrush2}"
                         BorderThickness="1"
@@ -144,7 +155,7 @@
 
                 <!-- Spenden: flach und so breit wie Drucken und Exportieren zusammen, darüber; öffnet die
                      Spendenseite im Browser, nur auf Klick -->
-                <Grid Grid.Column="3" ColumnDefinitions="Auto,Auto" RowDefinitions="Auto,Auto" VerticalAlignment="Center">
+                <Grid Grid.Column="4" ColumnDefinitions="Auto,Auto" RowDefinitions="Auto,Auto" VerticalAlignment="Center">
                     <Button Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="2" Name="DonateButton" Classes="donate"
                             HorizontalAlignment="Stretch" Height="22" MinHeight="22" Padding="10,0" Margin="0,0,0,6" FontSize="12"
                             Command="{Binding DonateCommand}" AutomationProperties.Name="{l:T 'Spenden'}"

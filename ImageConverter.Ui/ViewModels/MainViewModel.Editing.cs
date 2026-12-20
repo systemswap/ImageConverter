@@ -75,6 +75,7 @@ public partial class MainViewModel
         // Upscaling, saving and AI straightening read the image a running step is about to replace (No. 98)
         UpscaleCommand.NotifyCanExecuteChanged();
         ExportCommand.NotifyCanExecuteChanged();
+        SaveProjectCommand.NotifyCanExecuteChanged();
         PrintCommand.NotifyCanExecuteChanged();
         StraightenWithAiCommand.NotifyCanExecuteChanged();
     }
@@ -767,6 +768,7 @@ public partial class MainViewModel
         _history = null;
         _fileSettings.Clear();
         _frames.Clear();
+        _projectRecipes.Clear();
         _individualTemplate = null;
         _pendingBaseline = null;
         NotifyUndoRedo();
