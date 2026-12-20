@@ -49,7 +49,7 @@ public partial class MainViewModel : ViewModelBase
         ColorModes = ["Profil behalten", "Nach sRGB wandeln", "Profil verwerfen"];
         SelectedColorMode = "Nach sRGB wandeln";
 
-        AspectPresets = ["Frei", "Original", "1:1", "4:3", "3:2", "16:9"];
+        AspectPresets = ["Frei", "Original", "1:1", "4:3", "3:2", "16:9", SharedFrameRatio];
         SelectedAspectPreset = "Frei";
 
         // Dimensions of the placeholder image while nothing is loaded
@@ -361,7 +361,7 @@ public partial class MainViewModel : ViewModelBase
             // previous state converted to fit this image.
             if (!ApplyToAll && _fileSettings.TryGetValue(path, out var own))
             {
-                ApplySettings(own);
+                ApplySettings(WithStoredFrame(own));
             }
             else if (outgoing is not null)
             {
@@ -370,7 +370,7 @@ public partial class MainViewModel : ViewModelBase
                 // Per-image mode without an own state: use the template from switching modes, not the previous image.
                 var template = !ApplyToAll && _individualTemplate is { } t ? t : outgoing;
                 if (isNew) template = WithFileDpi(template, history.Dpi, outgoingFileDpi);   // as in SettingsFor
-                ApplySettings(AdaptToImage(template, SourceWidth, SourceHeight));
+                ApplySettings(WithStoredFrame(AdaptToImage(template, SourceWidth, SourceHeight)));
             }
             else if (isNew)
             {

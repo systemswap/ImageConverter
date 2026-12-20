@@ -391,12 +391,15 @@
                                                Foreground="{DynamicResource AccentBrush}"
                                                Margin="0,0,10,0" VerticalAlignment="Top" />
                                     <TextBlock Grid.Column="1" Classes="hint"
-                                               Text="{l:T 'Mit gedrückter linker Maustaste über das Bild ziehen, um einen Ausschnitt zu wählen.'}" />
+                                               Text="{l:T 'Mit gedrückter linker Maustaste einen Rahmen über das Bild ziehen. Export und Druck nehmen dann nur seinen Inhalt – das Bild bleibt ganz und der Rahmen verschiebbar.'}" />
                                 </Grid>
                             </Border>
 
                             <!-- Auswahl vorhanden -->
                             <StackPanel IsVisible="{Binding HasCropSelection}">
+                                <!-- Der Rahmen bleibt stehen: Export und Druck nehmen nur seinen Inhalt -->
+                                <TextBlock Classes="hint" Margin="0,0,0,8" IsVisible="{Binding HasFrame}"
+                                           Text="{l:T 'Export und Druck nehmen nur den Inhalt des Rahmens. „Auf Auswahl zuschneiden“ schneidet das Bild wirklich zu.'}" />
                                 <Grid Classes="row" ColumnDefinitions="76,*,Auto,*">
                                     <TextBlock Grid.Column="0" Classes="label" Text="{l:T 'Position'}" />
                                     <NumericUpDown Grid.Column="1" Value="{Binding CropX}" Minimum="0" />
@@ -417,7 +420,7 @@
                                     <Slider Grid.Column="1" Minimum="0"
                                             Maximum="{Binding MaxCornerRadius}"
                                             Value="{Binding CornerRadius}"
-                                            ToolTip.Tip="{l:T 'Rundet die Ecken der Auswahl ab. Ganz rechts wird daraus eine Ellipse — bei Verhältnis 1:1 ein Kreis. Alles außerhalb der Rundung wird beim Zuschneiden transparent.'}" />
+                                            ToolTip.Tip="{l:T 'Rundet die Ecken des Rahmens ab. Ganz rechts wird daraus eine Ellipse — bei Verhältnis 1:1 ein Kreis. Alles außerhalb der Rundung wird beim Export, beim Druck und beim Zuschneiden transparent.'}" />
                                     <TextBlock Grid.Column="2" Classes="value" MinWidth="50"
                                                Text="{Binding CornerRadiusLabel}" />
                                 </Grid>
@@ -436,7 +439,7 @@
                                             HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                                             Command="{Binding ClearSelectionCommand}"
                                             Content="{l:T 'Auswahl aufheben'}"
-                                            ToolTip.Tip="{l:T 'Rahmen entfernen, das Bild bleibt unverändert (Esc).'}" />
+                                            ToolTip.Tip="{l:T 'Rahmen entfernen: Export und Druck nehmen wieder das ganze Bild (Esc).'}" />
                                     <Button Grid.Column="2" Classes="primary"
                                             HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                                             Command="{Binding CropToSelectionCommand}"

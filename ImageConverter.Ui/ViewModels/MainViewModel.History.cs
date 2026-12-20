@@ -64,7 +64,8 @@ public partial class MainViewModel
         UpscaleMethod Upscaler = UpscaleMethod.Filter,   // upscaling: method, fidelity, details
         double UpscaleFidelity = 1,
         double UpscaleDetails = 1,
-        bool UpscaleTwice = true);                       // above 4×: two AI passes
+        bool UpscaleTwice = true,                        // above 4×: two AI passes
+        double FrameRatio = 0);                          // ratio new frames take over ("Same settings for all images")
 
     /// <summary>
     /// Properties whose change creates an undo step. The value is the
@@ -239,7 +240,22 @@ public partial class MainViewModel
 
     /// <summary>End of a gesture (for example the mouse button released on the selection frame): a separate step.</summary>
     [RelayCommand]
-    private void CommitSettingsStep() => CommitPendingSettings();
+    private void CommitSettingsStep()
+    {
+        TakeOverFrameRatio();   // a frame drawn with "Same settings for all images": its ratio applies to all frames
+        CommitPendingSettings();
+    }
+
+    /// <summary>Sets the size the size fields refer to without recalculating the target (restoring a state).</summary>
+    private void SetSourceSilently(int width, int height)
+    {
+        if (width == SourceWidth && height == SourceHeight) return;
+        var syncing = _isSyncingSize;
+        _isSyncingSize = true;
+        SourceWidth = width;
+        SourceHeight = height;
+        _isSyncingSize = syncing;
+    }
 
     /// <summary>Changes count afresh from here on: after loading, undo, image switch.</summary>
     private void ResetHistoryBaseline()
@@ -268,15 +284,26 @@ public partial class MainViewModel
         DehazePasses, DehazeClarity, DehazeContrast, DehazeVibrance, DehazeSharpen, DehazeEdge, DehazeBrightness, DehazeDeband, DehazeCast,
         HighBitDepth, HiddenSteps, ColorNoiseReduction, RotationAngle, WbNeutral, WbBlack, WbWhite, MatchLimit, MatchTarget, MatchGlobal, MaskAmount, MaskEnd, MaskCurve,
         GrainAmount, GrainSize, GrainRoughness, GrainColor, GrainHardness,
-        SelectedUpscaler.Method, UpscaleFidelity, UpscaleDetails, UpscaleTwice);
+        SelectedUpscaler.Method, UpscaleFidelity, UpscaleDetails, UpscaleTwice, FrameRatio);
 
     /// <summary>Restores a saved state without creating new steps.</summary>
     private void ApplySettings(SettingsState s)
     {
+        // The size fields refer to the frame of the state (undo can bring back an earlier frame) or to the finished image
+        if (FrameEditable && s.CropSelection is { Width: >= 1, Height: >= 1 } frame && _resultSize.Width > 0)
+        {
+            var (_, _, fw, fh) = ImageFrame.FromPixels(frame, _resultSize.Width, _resultSize.Height, 0).Pixels(_resultSize.Width, _resultSize.Height);
+            SetSourceSilently(fw, fh);
+        }
+        else if (FrameEditable && _resultSize.Width > 0)
+        {
+            SetSourceSilently(_resultSize.Width, _resultSize.Height);
+        }
+
         // State for an image of a different size (for example "for all" after an image switch):
-        // convert the size to fit instead of taking over pixel dimensions of another image
+        // convert the size to fit instead of taking over pixel dimensions of another image; the frame stays the given one
         if (s.SourceWidth != SourceWidth || s.SourceHeight != SourceHeight)
-            s = AdaptToImage(s, SourceWidth, SourceHeight);
+            s = AdaptToImage(s, SourceWidth, SourceHeight) with { CropSelection = s.CropSelection, CornerRadius = s.CornerRadius };
 
         using (SuppressHistory())
         {
@@ -298,6 +325,7 @@ public partial class MainViewModel
                 _calc = s.Calc;
                 SelectedFilter = s.SelectedFilter;
                 GammaCorrect = s.GammaCorrect;
+                FrameRatio = s.FrameRatio;
                 SelectedAspectPreset = s.SelectedAspectPreset;
                 RotationAngle = s.RotationAngle;   // before the selection; otherwise the angle sets the automatic frame
                 WbNeutral = s.WbNeutral;

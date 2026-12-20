@@ -227,7 +227,7 @@ public partial class MainViewModel
     [RelayCommand(CanExecute = nameof(CanExport))]
     private async Task Export()
     {
-        if (_fileIndex < 0 || await Task.Run(() => ResultDocument) is not { } doc) return;   // without switched-off functions (AI …), with geometry
+        if (_fileIndex < 0 || await Task.Run(() => ResultDocument) is not { } finished) return;   // without switched-off functions (AI …), with geometry
 
         CommitPendingSettings();
 
@@ -246,7 +246,13 @@ public partial class MainViewModel
         // Upscaler selected: the computed ×4 image is the basis (otherwise ask)
         var (cancel, upscaled) = await UpscaleBeforeExportAsync();
         if (cancel) return;
-        if (upscaled is not null) options = options with { Upscaled = upscaled };
+
+        // With a frame only its content is saved; the AI upscaling of the whole image is cropped the same way
+        var frame = FrameOf(sourcePath);
+        using var framedDoc = frame is { } f ? await Task.Run(() => f.CropOf(finished)) : null;
+        using var framedUp = frame is { } fu && upscaled is not null ? await Task.Run(() => fu.CropOf(upscaled)) : null;
+        var doc = framedDoc ?? finished;
+        if (upscaled is not null) options = options with { Upscaled = framedUp ?? upscaled };
 
         ExportProgress = 0;
         ExportStep = Tr.T("Vorbereiten …");
@@ -298,7 +304,7 @@ public partial class MainViewModel
     // the full image on every slider movement.
     private const int EstimateBaseEdge = 2048;
     private MagickImage? _estimateBase;
-    private (MagickImage Doc, ResampleFilter Filter, bool Gamma)? _estimateBaseKey;
+    private (MagickImage Doc, ResampleFilter Filter, bool Gamma, ImageFrame? Frame)? _estimateBaseKey;
     // Intermediate results of the samples (dehaze, shadows/highlights, light and colour): otherwise sharpening, grain,
     // quality and format would recompute the whole dehaze twice on every change. Valid for _estimateBase and
     // discarded with it.
@@ -335,7 +341,8 @@ public partial class MainViewModel
             var (tw, th) = EffectiveTarget();
             var options = BuildExportOptions(tw, th);
             var originalBytes = h.FileBytes;
-            var baseKey = (doc, options.Filter, options.GammaCorrect);
+            var frame = CurrentPath is { } fp ? FrameOf(fp) : null;   // with a frame only its content is saved
+            var baseKey = (doc, options.Filter, options.GammaCorrect, frame);
 
             IsEstimating = true;
             var estimate = await Task.Run(() =>
@@ -347,9 +354,18 @@ public partial class MainViewModel
                     _estimateCache.Clear();
                     _estimateBase?.Dispose();
                     var s = Math.Min(1.0, (double)EstimateBaseEdge / Math.Max((int)doc.Width, (int)doc.Height));
-                    _estimateBase = ImageOps.Resize(doc,
+                    var reduced = ImageOps.Resize(doc,
                         Math.Max(1, (int)Math.Round(doc.Width * s)), Math.Max(1, (int)Math.Round(doc.Height * s)),
                         options.Filter, options.GammaCorrect);
+                    if (frame is { } f)
+                    {
+                        _estimateBase = f.CropOf(reduced);
+                        reduced.Dispose();
+                    }
+                    else
+                    {
+                        _estimateBase = reduced;
+                    }
                     _estimateBaseKey = baseKey;
                 }
 

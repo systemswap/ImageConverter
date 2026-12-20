@@ -85,9 +85,11 @@ public partial class MainViewModel
         UpdateUpscaleStatus();   // with two passes the first one keeps the gamma it was computed with
     }
 
-    /// <summary>New image or new state after crop/rotation: target = original.</summary>
+    /// <summary>New image or new state after crop/rotation: target = original (its frame, if it has one).</summary>
     private void ApplySourceSize(int width, int height)
     {
+        _resultSize = (width, height);
+        (width, height) = FramedSize();
         _isSyncingSize = true;
         SourceWidth = width;
         SourceHeight = height;
@@ -102,7 +104,7 @@ public partial class MainViewModel
         PerspectiveTool = false;  // as do the perspective corners
         if (!_keepDewarpTool) DewarpTool = false;   // and the curved-page lines (not during the tool's own "Straighten out", which shows the result)
         ResetWbForNewImage();     // measuring points belong to the previous image (the measured values stay: same light)
-        CropSelection = null;
+        ShowStoredFrame();        // the frame of this image, at the size of the new state
         OnPropertyChanged(nameof(AspectRatio));
         NotifySizeDerived();
     }
@@ -113,6 +115,10 @@ public partial class MainViewModel
     /// </summary>
     private void FollowSourceSize(int width, int height)
     {
+        var resized = _resultSize != (width, height);
+        _resultSize = (width, height);
+        if (resized) ShowStoredFrame();   // the frame keeps its place on the image at the new size
+        (width, height) = FramedSize();
         if (width == SourceWidth && height == SourceHeight) return;
         var untouched = TargetWidth == SourceWidth && TargetHeight == SourceHeight;
         _isSyncingSize = true;

@@ -77,6 +77,15 @@ Bittiefe (8/16), Alpha-Behandlung inkl. Hintergrundfarbe beim Flatten.
 - Zoom (Strg+Mausrad), Pan (Strg + Ziehen; Auswahlrahmen-Knopf aus = Ziehen verschiebt), „Einpassen", 100 %.
 - Auswahl wird in **Bildkoordinaten** gehalten, nicht in Bildschirmpixeln — sonst
   verschiebt sich der Zuschnitt beim Zoomen.
+- **Der Rahmen bleibt stehen** (umgesetzt in 0.12.28 beta): Die Auswahl ist zugleich der Rahmen des Bildes. Er wird nicht
+  ausgeschnitten, das Bild bleibt ganz und der Rahmen jederzeit verschiebbar; Export, Druck und die Größenschätzung nehmen nur
+  seinen Inhalt (mit runden Ecken, wenn gesetzt), und Breite und Höhe beziehen sich auf ihn (Kette zu: die zuletzt eingegebene
+  Kante bleibt, die andere folgt dem Rahmen). Jedes Bild hat seinen eigenen Rahmen, auch bei „Gleiche Einstellungen für alle
+  Bilder“; gespeichert relativ zum fertigen Bild (`ImageFrame`, `MainViewModel.Frame.cs`), so dass er beim Drehen und Spiegeln
+  mitgeht und bei einer neuen Bildgröße (KI-Vergrößern, Geometrie ein/aus) an seiner Stelle bleibt. Mit dem Haken „Gleiche
+  Einstellungen für alle Bilder“ übernimmt der erste Rahmen sein Seitenverhältnis für alle weiteren (Eintrag „Wie die anderen
+  Rahmen“). Die Werkzeuge Freies Drehen, Entzerren und Gewölbtes Blatt nutzen die Auswahl für sich; der Rahmen kommt danach
+  zurück. „Auf Auswahl zuschneiden“ schneidet wirklich zu; der Rahmen wird dabei zum Zuschnitt.
 
 ### E. Bildverbesserung
 

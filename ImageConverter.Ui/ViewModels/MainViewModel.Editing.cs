@@ -194,7 +194,9 @@ public partial class MainViewModel
             return;
         }
 
-        // Crop in the displayed image: crop further, or replace the crop if it is switched off
+        // Crop in the displayed image: crop further, or replace the crop if it is switched off. The frame becomes the
+        // crop and is not kept as a frame (undo brings it back with the settings before).
+        if (CurrentPath is { } framed) _frames.Remove(framed);
         var cropped = h.Recipe.CroppedInResult(sel.X, sel.Y, sel.Width, sel.Height, radius, pw, ph, StagesShown(HiddenSteps));
         await CommitRecipeAsync(cropped,
             new ImageStep(ImageStepKind.Crop, Tr.T("Zuschnitt"), $"{(int)Math.Round(sel.Width)} × {(int)Math.Round(sel.Height)} px", null),
@@ -265,12 +267,22 @@ public partial class MainViewModel
             PerspectiveTool = false;              // only one tool at a time
             DewarpTool = false;
             SelectionTool = true;                 // without a frame there is no crop after rotating
+            CropSelection = null;                 // the rotation has its own frame; the frame of the image stays stored
             if (!_quietTools) _ = EnterRotationViewAsync();
         }
         else
         {
-            if (IsRotationPending) DiscardRotation();
-            CropSelection = null;
+            _restoringFrame = true;               // the rotation frame goes, the frame of the image stays
+            try
+            {
+                if (IsRotationPending) DiscardRotation();
+                CropSelection = null;
+            }
+            finally
+            {
+                _restoringFrame = false;
+            }
+            ShowStoredFrame();
             if (!_quietTools) _ = ShowDocumentAsync();   // back to the finished image
         }
     }
@@ -328,6 +340,7 @@ public partial class MainViewModel
         else
         {
             PerspectiveQuad = null;
+            ShowStoredFrame();
             if (!_quietTools) _ = ShowDocumentAsync();   // back to the finished image
         }
         OnPropertyChanged(nameof(CanCropToSelection));
@@ -381,21 +394,22 @@ public partial class MainViewModel
 
     // Rotating and flipping change only the recipe (net quarter turns), one undo step per click.
     [RelayCommand(CanExecute = nameof(CanTransform))]
-    private Task RotateLeft() => Orient(r => r.Rotated(false), new ImageStep(ImageStepKind.Rotate, Tr.T("Links gedreht"), "90°", null));
+    private Task RotateLeft() => Orient(r => r.Rotated(false), new ImageStep(ImageStepKind.Rotate, Tr.T("Links gedreht"), "90°", null), f => f.RotatedLeft());
 
     [RelayCommand(CanExecute = nameof(CanTransform))]
-    private Task RotateRight() => Orient(r => r.Rotated(true), new ImageStep(ImageStepKind.Rotate, Tr.T("Rechts gedreht"), "90°", null));
+    private Task RotateRight() => Orient(r => r.Rotated(true), new ImageStep(ImageStepKind.Rotate, Tr.T("Rechts gedreht"), "90°", null), f => f.RotatedRight());
 
     [RelayCommand(CanExecute = nameof(CanTransform))]
-    private Task FlipHorizontal() => Orient(r => r.Flipped(), new ImageStep(ImageStepKind.Flip, Tr.T("Gespiegelt"), Tr.T("links ↔ rechts"), null));
+    private Task FlipHorizontal() => Orient(r => r.Flipped(), new ImageStep(ImageStepKind.Flip, Tr.T("Gespiegelt"), Tr.T("links ↔ rechts"), null), f => f.Flipped());
 
-    private async Task Orient(Func<GeometryRecipe, GeometryRecipe> change, ImageStep step)
+    private async Task Orient(Func<GeometryRecipe, GeometryRecipe> change, ImageStep step, Func<ImageFrame, ImageFrame> turnFrame)
     {
         if (_history is not { } h) return;
         if (RotationTool || PerspectiveTool || DewarpTool) CloseToolsQuietly();   // discard an open tool
         if (IsRotationPending) DiscardRotation();
         // If rotate/flip is switched off, only the new click applies; in any case the step becomes visible again.
         var basis = (HiddenSteps & EditSteps.Orient) != 0 ? h.Recipe with { Turns = 0, Flip = false } : h.Recipe;
+        TurnFrame(turnFrame);   // the frame keeps its place on the image content
         await CommitRecipeAsync(change(basis), step, s => s with { Hidden = s.Hidden & ~EditSteps.Orient });
     }
 
@@ -752,6 +766,7 @@ public partial class MainViewModel
         _redo.Clear();
         _history = null;
         _fileSettings.Clear();
+        _frames.Clear();
         _individualTemplate = null;
         _pendingBaseline = null;
         NotifyUndoRedo();
@@ -802,7 +817,8 @@ public partial class MainViewModel
 
     public double AspectRatio => SelectedAspectPreset switch
     {
-        "Original" => SourceHeight > 0 ? (double)SourceWidth / SourceHeight : 0,
+        "Original" => _resultSize.Height > 0 ? (double)_resultSize.Width / _resultSize.Height : 0,
+        SharedFrameRatio => FrameRatio,
         "1:1" => 1,
         "4:3" => 4.0 / 3,
         "3:2" => 3.0 / 2,
@@ -814,6 +830,7 @@ public partial class MainViewModel
 
     partial void OnCropSelectionChanged(Rect? value)
     {
+        StoreFrame(value);   // the selection is the frame of the image (unless a geometry tool uses it)
         OnPropertyChanged(nameof(HasCropSelection));
         OnPropertyChanged(nameof(MaxCornerRadius));
         CropToSelectionCommand.NotifyCanExecuteChanged();

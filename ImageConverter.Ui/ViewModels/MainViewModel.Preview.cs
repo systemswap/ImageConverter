@@ -165,6 +165,10 @@ public partial class MainViewModel
         {
             if (DocumentSize.Width <= 0) return DocumentSize;
             var (w, h) = EffectiveTarget();
+            // With a frame the size refers to the frame, but the whole image is shown: scale it the same way
+            if (HasFrame && SourceWidth > 0 && SourceHeight > 0)
+                return new PixelSize(Math.Max(1, (int)Math.Round(DocumentSize.Width * (double)w / SourceWidth)),
+                    Math.Max(1, (int)Math.Round(DocumentSize.Height * (double)h / SourceHeight)));
             return new PixelSize(w, h);
         }
     }

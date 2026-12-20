@@ -50,6 +50,7 @@ public partial class MainViewModel
         {
             DewarpDrawing = false;
             DewarpLines = null;
+            ShowStoredFrame();
             if (!_quietTools) _ = ShowDocumentAsync();   // back to the finished image
         }
         OnPropertyChanged(nameof(CanCropToSelection));

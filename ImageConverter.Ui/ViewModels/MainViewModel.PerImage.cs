@@ -190,8 +190,8 @@ public partial class MainViewModel
     internal IReadOnlyList<string> OpenFiles => _files.Where(p => Documents.DocumentViewers.For(p) is null).ToList();
 
     /// <summary>
-    /// The image of a file in its current state: the edited image from the history,
-    /// otherwise freshly loaded. <c>Owned</c> = the caller must dispose it.
+    /// The image of a file in its current state as it is saved and printed: the edited image from the history,
+    /// otherwise freshly loaded; with a frame only its content. <c>Owned</c> = the caller must dispose it.
     /// </summary>
     internal async Task<(MagickImage Image, bool Owned, long FileBytes, double Dpi)> GetImageAsync(string path)
     {
@@ -199,10 +199,17 @@ public partial class MainViewModel
         {
             var hidden = HiddenFor(path);
             // in the background: applying geometry to a large image takes time
-            return (await Task.Run(() => DocumentFor(path, h, hidden)), false, h.FileBytes, h.Dpi);   // without switched-off functions (AI …), with geometry
+            var finished = await Task.Run(() => DocumentFor(path, h, hidden));   // without switched-off functions (AI …), with geometry
+            if (await Task.Run(() => FramedCopy(path, finished)) is { } framed) return (framed, true, h.FileBytes, h.Dpi);
+            return (finished, false, h.FileBytes, h.Dpi);
         }
 
         var loaded = await ImageLoader.LoadAsync(path);
+        if (await Task.Run(() => FramedCopy(path, loaded.Image)) is { } framedLoaded)
+        {
+            loaded.Image.Dispose();
+            return (framedLoaded, true, loaded.FileBytes, loaded.Dpi);
+        }
         return (loaded.Image, true, loaded.FileBytes, loaded.Dpi);
     }
 
@@ -214,7 +221,7 @@ public partial class MainViewModel
     internal async Task<(int Width, int Height, double Dpi, byte[] Thumb, int ThumbWidth, int ThumbHeight)> GetListEntryAsync(string path,
         int thumbSize)
     {
-        if (!_histories.ContainsKey(path) && await ImageLoader.ProbeAsync(path) is { } probe)
+        if (!_histories.ContainsKey(path) && FrameOf(path) is null && await ImageLoader.ProbeAsync(path) is { } probe)
         {
             using var small = await ImageLoader.LoadThumbnailAsync(path, thumbSize);
             var bgra = await Task.Run(() => ImageOps.ToDisplayBgra(small));
