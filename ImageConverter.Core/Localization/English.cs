@@ -477,6 +477,8 @@ public static class English
         ["Abstand zur Blattkante. Die meisten Drucker können die äußeren 3–5 mm nicht bedrucken."] = "Distance to the edge of the sheet. Most printers cannot print the outer 3–5 mm.",
         ["Abstand"] = "Gap",
         ["Platz zwischen den Bildern zum Ausschneiden. Ab etwa 3 mm ist Raum für Schnittmarken."] = "Space between the images for cutting. From about 3 mm there is room for cut marks.",
+        ["Platz zwischen den Bildern einer Reihe."] = "Space between the images of a row.",
+        ["Platz zwischen den Reihen. Die Schnittlinien liegen in seiner Mitte."] = "Space between the rows. The cutting lines run through its middle.",
         ["ANORDNUNG"] = "LAYOUT",
         ["Mehrere pro Seite — schneidefreundlich"] = "Several per page — easy to cut",
         ["Mehrere pro Seite — möglichst dicht"] = "Several per page — as dense as possible",

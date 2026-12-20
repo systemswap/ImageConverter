@@ -64,6 +64,8 @@ public sealed record PrintItem(int Id, double WidthMm, double HeightMm);
 /// <param name="ShrinkToFit">Whether images that are too large for the printable area are scaled down; otherwise they are not placed.</param>
 /// <param name="GarlandHeightMm">Garland: height of every image in millimetres; 0 = each image in its own print size.</param>
 /// <param name="GarlandRows">Garland: rows per page; 0 = as many as fit.</param>
+/// <param name="GarlandRowGapMm">Garland: gap between two rows in millimetres; negative = the same as
+/// <paramref name="GapMm"/>.</param>
 public sealed record LayoutOptions(
     PaperSize Paper,
     PageOrientation Orientation,
@@ -73,7 +75,8 @@ public sealed record LayoutOptions(
     PackingMode Mode,
     bool ShrinkToFit,
     double GarlandHeightMm = 60,
-    int GarlandRows = 0);
+    int GarlandRows = 0,
+    double GarlandRowGapMm = -1);
 
 /// <summary>
 /// Position of an image on the page (mm, origin at the top left of the page).
@@ -291,6 +294,7 @@ public static class PrintLayout
     /// (<see cref="LayoutOptions.GarlandHeightMm"/>), or with 0 each in its own print size. Images of a row are aligned at
     /// the top, as on a string; a row is as high as its highest image. Rows and the images in a row are centred on the
     /// page. An image larger than the printable area is scaled down (with <see cref="LayoutOptions.ShrinkToFit"/>).
+    /// Images of a row are <see cref="LayoutOptions.GapMm"/> apart, the rows <see cref="LayoutOptions.GarlandRowGapMm"/>.
     /// </summary>
     private static LayoutResult Garland(IReadOnlyList<PrintItem> items, LayoutOptions o, bool landscape)
     {
@@ -298,6 +302,7 @@ public static class PrintLayout
         var areaW = pw - 2 * o.MarginMm;
         var areaH = ph - 2 * o.MarginMm;
         var gap = Math.Max(0, o.GapMm);
+        var rowGap = o.GarlandRowGapMm < 0 ? gap : o.GarlandRowGapMm;
         var sameHeight = o.GarlandHeightMm > 0;
         var notPlaced = new List<int>();
 
@@ -338,7 +343,7 @@ public static class PrintLayout
             while (first + count < rows.Count && count < maxRows)
             {
                 var rh = rows[first + count].Max(e => e.H);
-                var next = blockH + (count > 0 ? gap : 0) + rh;
+                var next = blockH + (count > 0 ? rowGap : 0) + rh;
                 if (count > 0 && next > areaH + Eps) break;
                 blockH = next;
                 count++;
@@ -359,10 +364,10 @@ public static class PrintLayout
                     x += e.W + gap;
                 }
                 // Above and below every row in the middle of the gap; between two rows one line serves both
-                var above = Math.Max(o.MarginMm, y - gap / 2);
+                var above = Math.Max(o.MarginMm, y - rowGap / 2);
                 if (r == 0 || Math.Abs(lines[^1].Y - above) > Eps) lines.Add(new CutLine(o.MarginMm, pw - o.MarginMm, above));
-                lines.Add(new CutLine(o.MarginMm, pw - o.MarginMm, Math.Min(ph - o.MarginMm, y + rowH + gap / 2)));
-                y += rowH + gap;
+                lines.Add(new CutLine(o.MarginMm, pw - o.MarginMm, Math.Min(ph - o.MarginMm, y + rowH + rowGap / 2)));
+                y += rowH + rowGap;
             }
             pages.Add(new LayoutPage(pw, ph, placements, lines));
             first += count;

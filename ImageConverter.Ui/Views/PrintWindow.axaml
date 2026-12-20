@@ -125,12 +125,26 @@
                                 <ComboBox Classes="tr" Grid.Column="1" ItemsSource="{Binding RowChoices}" SelectedItem="{Binding GarlandRows}"
                                           ToolTip.Tip="{l:T 'Wie viele Reihen auf ein Blatt kommen. Eine einzelne Reihe sitzt in der Mitte des Blatts.'}" />
                             </Grid>
-                            <Grid Classes="row" ColumnDefinitions="76,*,Auto">
+                            <Grid Classes="row" ColumnDefinitions="76,*,Auto" IsVisible="{Binding IsNotGarland}">
                                 <TextBlock Grid.Column="0" Classes="label" Text="{l:T 'Abstand'}" />
                                 <NumericUpDown Grid.Column="1" Value="{Binding GapMm}" Minimum="0" Maximum="50"
                                                Increment="1" FormatString="0.#"
                                                ToolTip.Tip="{l:T 'Platz zwischen den Bildern zum Ausschneiden. Ab etwa 3 mm ist Raum für Schnittmarken.'}" />
                                 <TextBlock Grid.Column="2" Classes="label" Text="mm" Margin="7,0,0,0" />
+                            </Grid>
+                            <!-- Girlande: Abstand zwischen den Bildern einer Reihe und zwischen den Reihen getrennt -->
+                            <Grid Classes="row" ColumnDefinitions="76,*,Auto,*,Auto" RowDefinitions="Auto,Auto" IsVisible="{Binding IsGarland}">
+                                <TextBlock Grid.Row="0" Grid.Column="1" Classes="hint" Margin="2,0,0,2" Text="{l:T 'Bilder'}" />
+                                <TextBlock Grid.Row="0" Grid.Column="3" Classes="hint" Margin="2,0,0,2" Text="{l:T 'Reihen'}" />
+                                <TextBlock Grid.Row="1" Grid.Column="0" Classes="label" VerticalAlignment="Center" Text="{l:T 'Abstand'}" />
+                                <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding GapMm}" Minimum="0" Maximum="50"
+                                               Increment="1" FormatString="0.#"
+                                               ToolTip.Tip="{l:T 'Platz zwischen den Bildern einer Reihe.'}" />
+                                <TextBlock Grid.Row="1" Grid.Column="2" Classes="label" VerticalAlignment="Center" Text="mm" Margin="5,0,8,0" />
+                                <NumericUpDown Grid.Row="1" Grid.Column="3" Value="{Binding GarlandRowGapMm}" Minimum="0" Maximum="200"
+                                               Increment="1" FormatString="0.#"
+                                               ToolTip.Tip="{l:T 'Platz zwischen den Reihen. Die Schnittlinien liegen in seiner Mitte.'}" />
+                                <TextBlock Grid.Row="1" Grid.Column="4" Classes="label" VerticalAlignment="Center" Text="mm" Margin="5,0,0,0" />
                             </Grid>
                             <Grid Classes="row" ColumnDefinitions="76,*,Auto">
                                 <TextBlock Grid.Column="0" Classes="label" Text="{l:T 'Rand'}" />

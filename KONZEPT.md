@@ -191,8 +191,10 @@ seinen Namen in allen Sprachen.
 - **Girlande** (umgesetzt in 0.12.29 beta, Anordnung im Druckfenster): alle Bilder gleich hoch (Höhe in mm) oder – Haken
   „Alle gleich hoch“ aus (0.12.30 beta) – jedes in der Druckgröße aus GRÖSSE, dann oben bündig und die Reihe so hoch wie ihr
   höchstes Bild; in ihrer Reihenfolge in Reihen von links nach rechts, nie gedreht; Reihen pro Blatt „so viele wie passen“ oder eine feste Zahl, eine
-  einzelne Reihe sitzt in der Mitte. Liegt ein Rahmen auf einem Bild, gibt er Inhalt und Seitenverhältnis vor. Schnittlinien:
-  sehr dünn (0,1 mm) und hellgrau über den ganzen Druckbereich, über und unter jeder Reihe in der Mitte des Abstands –
+  einzelne Reihe sitzt in der Mitte. Abstand getrennt einstellbar: zwischen den Bildern einer Reihe und zwischen den Reihen
+  (0.12.32 beta, z. B. zwei Reihen mit viel Luft). Liegt ein Rahmen auf einem Bild, gibt er Inhalt und Seitenverhältnis vor.
+  Schnittlinien: sehr dünn (0,1 mm) und hellgrau über den ganzen Druckbereich, über und unter jeder Reihe in der Mitte des
+  Reihenabstands –
   voreingestellt an, abschaltbar. Weil die Größe aus der Girlandenhöhe kommt und nicht aus der DPI des Bildes, wird mit
   mindestens 300 DPI gerechnet. Rechnet `PrintLayout.Garland` (Core, getestet in `GarlandLayoutTests`).
 

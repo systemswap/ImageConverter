@@ -68,6 +68,24 @@ public class GarlandLayoutTests
     }
 
     [Fact]
+    public void RowGap_SeparatesTheRows_ImageGapStaysWithinTheRow()
+    {
+        // Row gap 30 mm: two rows of 60 mm need 150 mm, a third would need 240 > 194 → 2 rows per sheet
+        var r = PrintLayout.Arrange(Photos(6), Garland() with { GarlandRowGapMm = 30 });
+
+        Assert.Single(r.Pages);
+        var p = r.Pages[0].Placements;
+        Assert.Equal(8 + (194 - 150) / 2.0, p[0].Y, 6);                  // block centred: 30 mm
+        Assert.Equal(p[0].Y + 90, p[3].Y, 6);                             // next row after 60 + 30
+        Assert.Equal(p[0].X + 84, p[1].X, 6);                             // within the row still 4 mm
+        Assert.Equal([15, 105, 195], r.Pages[0].CutLines!.Select(l => Math.Round(l.Y, 6)));   // middle of the row gap
+
+        // Without a row gap of its own the rows are as far apart as the images
+        var same = PrintLayout.Arrange(Photos(6), Garland()).Pages[0].Placements;
+        Assert.Equal(same[0].Y + 64, same[3].Y, 6);
+    }
+
+    [Fact]
     public void DifferentWidths_StayInOrder_AndWrapWhenTheRowIsFull()
     {
         // 60 mm high: 120, 45, 120, 45 mm wide → 120 + 4 + 45 + 4 + 120 = 293 > 281: the third starts a new row

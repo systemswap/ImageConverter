@@ -108,6 +108,9 @@ public partial class PrintDialogViewModel : ViewModelBase
     /// <summary>Garland: rows per sheet ("So viele wie passen" or a number).</summary>
     [ObservableProperty] public partial string GarlandRows { get; set; } = RowLabels[0];
 
+    /// <summary>Garland: gap between two rows in millimetres (<see cref="GapMm"/> is the gap within a row).</summary>
+    [ObservableProperty] public partial decimal GarlandRowGapMm { get; set; } = 4;
+
     /// <summary>Garland: thin light grey lines above and below every row across the printable area.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowCutMarks))]
@@ -185,6 +188,7 @@ public partial class PrintDialogViewModel : ViewModelBase
     partial void OnGarlandHeightMmChanged(decimal value) => Relayout();
     partial void OnGarlandSameHeightChanged(bool value) => Relayout();
     partial void OnGarlandRowsChanged(string value) => Relayout();
+    partial void OnGarlandRowGapMmChanged(decimal value) => Relayout();
     partial void OnPrintAllChanged(bool value) => Relayout();
     partial void OnSelectedPrinterChanged(PrinterChoice value)
     {
@@ -319,7 +323,8 @@ public partial class PrintDialogViewModel : ViewModelBase
         },
         ShrinkToFit,
         GarlandSameHeight ? (double)GarlandHeightMm : 0,
-        int.TryParse(GarlandRows, out var rows) ? rows : 0);
+        int.TryParse(GarlandRows, out var rows) ? rows : 0,
+        (double)GarlandRowGapMm);
 
     private void Relayout()
     {
