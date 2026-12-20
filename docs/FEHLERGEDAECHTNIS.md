@@ -3260,3 +3260,23 @@ Test oder Nachweis.
   `PrintDocumentTests.ShrunkPlacement_KeepsThePrintResolution_NotTheDpiOfTheFile` (alter Code: 227 × 170 statt 945 × 709 px),
   `…Dpi600_DoublesThePixels`, `…OwnSize_AtThePrintResolution_KeepsTheExportPixels`, `…PrintFilter_…`; dazu das Prüfprogramm
   mit zwei PDFs im echten Druckfenster (300 bzw. 600 ppi laut `pdfimages`).
+
+## 134. Druck: „Zentrieren“ verschob die Gruppe auf dem Blatt statt die Bilder zueinander auszurichten
+
+- **Entdeckt:** 20.12.2026 in 0.12.38-beta, vom Benutzer gemeldet. **Behoben:** 0.12.39-beta.
+- **Was:** Die Haken „Zentrieren waagerecht/senkrecht“ schoben bei „Mehrere pro Seite“ alle Bilder einer Seite als Block in die
+  Blattmitte. Ein schmales Bild unter einem breiten blieb links bündig, ein flaches neben einem hohen oben bündig – gewünscht
+  war genau das Gegenteil: die Bilder **zueinander** mittig, die Lage auf dem Blatt bestimmen Rand und Abstände.
+- **Warum:** Wunsch missverstanden („jetzt sind sie linksbündig“ meinte die Bilder untereinander, nicht die Gruppe am Rand).
+- **Lösung:** `PrintAlignment` (Core) zerlegt die Seite rekursiv entlang durchgehender Lücken in Spalten und Reihen und
+  zentriert jede Zelle in der Breite ihrer Spalte bzw. der Höhe ihrer Reihe; die Gruppe bleibt, wo die Packung sie hingelegt
+  hat. Eine Grenze zählt nur bei einer Lücke von mindestens dem Bildabstand – sonst könnte ein verschobenes Bild einem anderen
+  zu nah kommen. Die Girlande richtet die Bilder einer Reihe auf deren Mittellinie aus und die Reihen zueinander; ihr Block
+  bleibt wie bisher in der Blattmitte. Verworfen: jedes Bild in dem freien Rechteck zentrieren, in das der Packer es gelegt hat
+  – die Reste dieses Rechtecks belegen andere Bilder, es käme zu Überlappungen.
+- **Nicht tun:** die Gruppe auf dem Blatt verschieben, wenn „zentrieren“ gemeint ist; eine Spaltengrenze bei einer Lücke unter
+  dem Bildabstand annehmen.
+- **Wo im Code:** `PrintAlignment.Centre`, `PrintLayout.PackOnce`, `PrintLayout.GarlandRows`. **Test:**
+  `PrintLayoutTests.Centre_…` (schmales unter breitem, flaches neben hohem, verschachtelt, aus/ohne Lücke, Lücke unter dem
+  Bildabstand), `…SeveralPerPage_StayAtTheTopLeft_TheCentringIsRelative`, die Zufallstests (Rand, Abstand, gerade Schnitte mit
+  eingeschaltetem Zentrieren), `GarlandLayoutTests.Rows_CentredRelativeToEachOther_…`, `…Columns_CentringFollowsTheDirection`.

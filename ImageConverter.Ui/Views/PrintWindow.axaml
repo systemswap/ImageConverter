@@ -111,7 +111,7 @@
                                         <TextBlock TextWrapping="Wrap" FontWeight="SemiBold" Text="{l:T 'Ein Bild pro Seite'}" />
                                         <TextBlock TextWrapping="Wrap" Text="{l:T 'Jedes Bild mittig auf einem eigenen Blatt.'}" />
                                         <TextBlock TextWrapping="Wrap" FontWeight="SemiBold" Text="{l:T 'Girlande'}" />
-                                        <TextBlock TextWrapping="Wrap" Text="{l:T 'Bilder in ihrer Reihenfolge in Reihen oder Spalten, nie gedreht. Unterschiedlich große Bilder sitzen in einer Reihe oben bündig, in einer Spalte links bündig. Liegt ein Rahmen auf einem Bild, wird nur sein Inhalt gedruckt.'}" />
+                                        <TextBlock TextWrapping="Wrap" Text="{l:T 'Bilder in ihrer Reihenfolge in Reihen oder Spalten, nie gedreht. Liegt ein Rahmen auf einem Bild, wird nur sein Inhalt gedruckt.'}" />
                                     </StackPanel>
                                 </ToolTip.Tip>
                             </ComboBox>
@@ -176,12 +176,12 @@
                                 <TextBlock Grid.Column="2" Classes="label" Text="mm" Margin="7,0,0,0" />
                             </Grid>
 
-                            <Grid Classes="row" ColumnDefinitions="76,Auto,Auto">
+                            <Grid Classes="row" ColumnDefinitions="76,Auto,Auto" IsVisible="{Binding ShowCentring}">
                                 <TextBlock Grid.Column="0" Classes="label" VerticalAlignment="Center" Text="{l:T 'Zentrieren'}" />
                                 <CheckBox Grid.Column="1" IsChecked="{Binding CenterHorizontally}" Content="{l:T 'waagerecht'}" Margin="0,0,14,0"
-                                          ToolTip.Tip="{l:T 'Die Bilder jeder Seite in die Mitte zwischen linkem und rechtem Rand rücken, sonst an den linken Rand. Bei der Girlande jede Reihe für sich.'}" />
+                                          ToolTip.Tip="{l:T 'Bilder untereinander auf eine gemeinsame Mitte: Ein schmales Bild sitzt mittig unter einem breiten, sonst links bündig. Die Lage auf dem Blatt ändert sich nicht.'}" />
                                 <CheckBox Grid.Column="2" IsChecked="{Binding CenterVertically}" Content="{l:T 'senkrecht'}"
-                                          ToolTip.Tip="{l:T 'Die Bilder jeder Seite in die Mitte zwischen oberem und unterem Rand rücken, sonst an den oberen Rand. Bei der Girlande in Spalten jede Spalte für sich.'}" />
+                                          ToolTip.Tip="{l:T 'Bilder nebeneinander auf eine gemeinsame Mitte: Ein flaches Bild sitzt mittig neben einem hohen, sonst oben bündig. Die Lage auf dem Blatt ändert sich nicht.'}" />
                             </Grid>
 
                             <StackPanel Spacing="2">

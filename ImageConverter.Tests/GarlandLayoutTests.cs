@@ -128,11 +128,15 @@ public class GarlandLayoutTests
     }
 
     [Fact]
-    public void OwnSizes_DifferentHeights_AlignedAtTheTop_RowAsHighAsItsHighestImage()
+    public void OwnSizes_DifferentHeights_CentredInTheRow_OrAtTheTop_RowAsHighAsItsHighestImage()
     {
         // Each image in its own print size; 100 × 80, 60 × 40, 90 × 70 → one row (100 + 4 + 60 + 4 + 90 = 258)
         var items = new List<PrintItem> { new(1, 100, 80), new(2, 60, 40), new(3, 90, 70), new(4, 120, 100) };
-        var page = PrintLayout.Arrange(items, Garland(height: null)).Pages[0];
+        var centred = PrintLayout.Arrange(items, Garland(height: null)).Pages[0].Placements;
+        Assert.Equal(centred[0].Y + 20, centred[1].Y, 6);                 // on the centre line of the row (80 high)
+        Assert.Equal(centred[0].Y + 5, centred[2].Y, 6);
+
+        var page = PrintLayout.Arrange(items, Garland(height: null) with { CenterVertically = false }).Pages[0];
         var p = page.Placements;
 
         Assert.Equal([1, 2, 3, 4], p.Select(x => x.ItemId));
@@ -151,7 +155,7 @@ public class GarlandLayoutTests
     {
         // 80 mm wide: 4:3 → 60 high, 3:4 → 106.67 high, 2:1 → 40 high; a row holds 3 (3 × 80 + 2 × 4 = 248 ≤ 281)
         var items = new List<PrintItem> { new(1, 400, 300), new(2, 300, 400), new(3, 200, 100), new(4, 400, 300) };
-        var p = PrintLayout.Arrange(items, Garland(width: 80, height: null)).Pages[0].Placements;
+        var p = PrintLayout.Arrange(items, Garland(width: 80, height: null) with { CenterVertically = false }).Pages[0].Placements;
 
         Assert.Equal([1, 2, 3, 4], p.Select(x => x.ItemId));
         Assert.All(p, x => Assert.Equal(80, x.Width, 6));
@@ -178,18 +182,19 @@ public class GarlandLayoutTests
         if (vertical)
         {
             // Column 194 × 281: 56.25 + 4 + 100 + 4 + 100 = 264.25, the fourth goes into the next column (75 wide + 4),
-            // each column centred on the height
-            Assert.Equal(p[0].X, p[2].X, 6);
+            // the narrower image in the middle of the column, the shorter column in the middle of the higher one
+            Assert.Equal(p[0].X + 12.5, p[2].X, 6);
             Assert.Equal(p[0].Y + 60.25, p[1].Y, 6);
             Assert.Equal((p[0].X + 79, 8 + (281 - 37.5) / 2), (Math.Round(p[3].X, 6), Math.Round(p[3].Y, 6)));
         }
         else
         {
-            // Row 281 wide: 75 + 4 + 75 + 4 + 50 = 208, the fourth (+ 4 + 75) no longer fits; the row is 100 high,
-            // each row centred on the width
-            Assert.Equal(p[0].Y, p[2].Y, 6);
+            // Row 281 wide: 75 + 4 + 75 + 4 + 50 = 208, the fourth (+ 4 + 75) no longer fits; the row is 100 high, the
+            // images on its centre line; the shorter row in the middle of the wider one
+            Assert.Equal(p[1].Y + 50, p[0].Y + 56.25 / 2, 6);
+            Assert.Equal(p[1].Y, p[2].Y, 6);
             Assert.Equal(p[0].X + 79, p[1].X, 6);
-            Assert.Equal((8 + (281 - 75) / 2.0, p[0].Y + 104), (Math.Round(p[3].X, 6), Math.Round(p[3].Y, 6)));
+            Assert.Equal((8 + (281 - 75) / 2.0, p[1].Y + 104), (Math.Round(p[3].X, 6), Math.Round(p[3].Y, 6)));
         }
     }
 
@@ -232,7 +237,7 @@ public class GarlandLayoutTests
         // 50 mm high in columns: 4:3 → 66.67 wide, 2:1 → 100 wide; a column is as wide as its widest image
         var items = new List<PrintItem> { new(1, 400, 300), new(2, 200, 100), new(3, 400, 300), new(4, 400, 300), new(5, 400, 300) };
         var p = PrintLayout.Arrange(items, Garland(height: 50, vertical: true,
-            orientation: PageOrientation.Landscape, rows: 2)).Pages[0].Placements;
+            orientation: PageOrientation.Landscape, rows: 2) with { CenterHorizontally = false }).Pages[0].Placements;
 
         Assert.All(p, x => Assert.Equal(50, x.Height, 6));
         Assert.Equal(p[0].X, p[1].X, 6);                                  // left-aligned in the column
@@ -240,29 +245,33 @@ public class GarlandLayoutTests
     }
 
     [Fact]
-    public void NotCentred_RowsAtTheLeftMargin_BlockAtTheTop()
+    public void Rows_CentredRelativeToEachOther_OrAlignedAtTheLeft_BlockStaysCentred()
     {
-        // 5 photos 80 × 60 in rows of 3 (3 × 80 + 2 × 4 = 248 ≤ 281): every row starts at the left margin, the first at the top
-        var p = PrintLayout.Arrange(Photos(5), Garland() with { CenterHorizontally = false, CenterVertically = false })
-            .Pages[0].Placements;
-        Assert.Equal((8, 8), (p[0].X, p[0].Y));
-        Assert.Equal(8, p[3].X, 6);                                       // second row also at the left
-        Assert.Equal(8 + 60 + 4, p[3].Y, 6);
+        // 5 photos 80 × 60 in rows of 3: rows 248 and 164 wide, the block 248 × 124 in the middle of 281 × 194
+        var centred = PrintLayout.Arrange(Photos(5), Garland()).Pages[0].Placements;
+        Assert.Equal((8 + (281 - 248) / 2.0, 8 + (194 - 124) / 2.0), (centred[0].X, centred[0].Y));
+        Assert.Equal(centred[0].X + (248 - 164) / 2.0, centred[3].X, 6);   // second row in the middle of the first
+
+        var left = PrintLayout.Arrange(Photos(5), Garland() with { CenterHorizontally = false }).Pages[0].Placements;
+        Assert.Equal(centred[0].X, left[0].X, 6);                         // the block does not move
+        Assert.Equal(left[0].X, left[3].X, 6);                            // the rows start one below the other
     }
 
     [Fact]
     public void Columns_CentringFollowsTheDirection()
     {
-        // In columns "vertically" centres every column by itself, "horizontally" the group of columns
-        var o = Garland(width: 80, height: null, vertical: true, orientation: PageOrientation.Portrait);
-        var top = PrintLayout.Arrange(Photos(5), o with { CenterVertically = false }).Pages[0].Placements;
-        Assert.Equal(8, top[0].Y, 6);                                     // column at the top margin
-        Assert.Equal(8, top[4].Y, 6);                                     // second column too
-        Assert.Equal(8 + (194 - 164) / 2.0, top[0].X, 6);                 // the two columns still centred across
+        // 50 mm high in columns on landscape A4 (194 high: 3 per column): 4:3 → 66.67 wide, 2:1 → 100 wide.
+        // Column 1: images 1–3 (100 wide, 158 high), column 2: image 4 (50 high)
+        var items = new List<PrintItem> { new(1, 400, 300), new(2, 200, 100), new(3, 400, 300), new(4, 400, 300) };
+        var o = Garland(height: 50, vertical: true, orientation: PageOrientation.Landscape);
 
-        var left = PrintLayout.Arrange(Photos(5), o with { CenterHorizontally = false }).Pages[0].Placements;
-        Assert.Equal(8, left[0].X, 6);
-        Assert.Equal(8 + (281 - 252) / 2.0, left[0].Y, 6);                // column of 4 (4 × 60 + 3 × 4) centred on the height
+        var both = PrintLayout.Arrange(items, o).Pages[0].Placements;
+        Assert.Equal(both[1].X + (100 - 200 / 3.0) / 2, both[0].X, 6);    // "horizontally": the narrower image in the middle of the column
+        Assert.Equal(both[0].Y + (158 - 50) / 2.0, both[3].Y, 6);         // "vertically": the short column in the middle of the high one
+
+        var none = PrintLayout.Arrange(items, o with { CenterHorizontally = false, CenterVertically = false }).Pages[0].Placements;
+        Assert.Equal(none[1].X, none[0].X, 6);                            // aligned at the left of the column
+        Assert.Equal(none[0].Y, none[3].Y, 6);                            // columns aligned at the top
     }
 
     [Fact]

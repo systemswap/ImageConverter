@@ -193,11 +193,19 @@ seinen Namen in allen Sprachen.
 - Papierformat (A4, A5, A3, Letter, 10×15 …), Hoch-/Querformat, Anzahl Kopien.
 - Bild größer als die bedruckbare Fläche: Hinweis plus Option „auf Seite verkleinern".
 - **Seitenvorschau** mit Rand und Anordnung, bevor gedruckt wird.
-- **Zentrieren** (0.12.38 beta), zwei Haken für jede Anordnung, voreingestellt an: waagerecht (zwischen linkem und rechtem
-  Rand, sonst am linken) und senkrecht (zwischen oberem und unterem, sonst am oberen). Mehrere pro Seite: die Bilder einer
-  Seite als Gruppe verschoben – Abstände und gerade Schnitte bleiben. Girlande: jede Reihe für sich waagerecht, die Reihen
-  zusammen senkrecht; in Spalten umgekehrt (jede Spalte senkrecht, die Spalten zusammen waagerecht). Vorher stand „Mehrere pro
-  Seite“ immer links oben.
+- **Zentrieren** (0.12.39 beta), zwei Haken, voreingestellt an, für Mehrere pro Seite und Girlande: die Bilder **zueinander**
+  ausgerichtet, nicht auf dem Blatt (die Lage auf dem Blatt bleibt: Mehrere pro Seite links oben am Rand, Girlande als Block in
+  der Mitte, ein Bild pro Seite in der Mitte – dort ohne Haken).
+  - waagerecht: Bilder untereinander auf gemeinsamer senkrechter Mitte (ein schmales mittig unter einem breiten), sonst links
+    bündig; senkrecht: Bilder nebeneinander auf gemeinsamer waagerechter Mitte (ein flaches mittig neben einem hohen), sonst
+    oben bündig.
+  - Girlande in Reihen: senkrecht = die Bilder einer Reihe auf deren Mittellinie, waagerecht = die Reihen zueinander; in
+    Spalten umgekehrt.
+  - Mehrere pro Seite: `PrintAlignment` zerlegt die Seite entlang durchgehender Lücken (mindestens so breit wie der
+    Bildabstand) in Spalten und Reihen, richtet jede Zelle erst in sich aus und zentriert sie dann in der Breite ihrer Spalte
+    und der Höhe ihrer Reihe. Keine Zelle verlässt ihre Spalte und Reihe – Abstände und gerade Schnitte bleiben. Gruppen ohne
+    durchgehende Lücke („möglichst dicht“) bleiben wie gepackt. Bei stark gemischten Größen mit Drehen wirkt die Seite dadurch
+    lockerer verteilt.
 - **Maß** für jede Anordnung (0.12.36 beta; vorher nur bei der Girlande): „Jedes in seiner Größe“ (Druckgröße aus GRÖSSE)
   oder „Höchstgröße“ mit den Feldern Breite und Höhe.
   - Jedes Bild wird so groß, wie es in Breite × Höhe passt – was zuerst erreicht ist, gilt (Faktor = min(Breite/Bildbreite,

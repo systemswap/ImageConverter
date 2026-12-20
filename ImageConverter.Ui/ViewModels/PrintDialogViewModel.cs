@@ -100,8 +100,11 @@ public partial class PrintDialogViewModel : ViewModelBase
     [ObservableProperty] public partial PaperSize SelectedPaper { get; set; }
     [ObservableProperty] public partial string SelectedOrientation { get; set; }
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsGarland), nameof(IsNotGarland), nameof(ShowCutMarks))]
+    [NotifyPropertyChangedFor(nameof(IsGarland), nameof(IsNotGarland), nameof(ShowCutMarks), nameof(ShowCentring))]
     public partial string SelectedMode { get; set; }
+
+    /// <summary>Centring relative to each other: not for one image per page.</summary>
+    public bool ShowCentring => SelectedMode != "Ein Bild pro Seite";
 
     /// <summary>Garland: images in their order in rows or columns, never rotated.</summary>
     public bool IsGarland => SelectedMode == GarlandLabel;
@@ -167,10 +170,10 @@ public partial class PrintDialogViewModel : ViewModelBase
     [ObservableProperty] public partial decimal GapMm { get; set; } = 4;
     [ObservableProperty] public partial bool AllowRotation { get; set; } = true;
 
-    /// <summary>Centre the images between the left and right margin (otherwise at the left margin).</summary>
+    /// <summary>Images one above the other on a common vertical centre line (otherwise aligned at the left).</summary>
     [ObservableProperty] public partial bool CenterHorizontally { get; set; } = true;
 
-    /// <summary>Centre the images between the top and bottom margin (otherwise at the top margin).</summary>
+    /// <summary>Images side by side on a common horizontal centre line (otherwise aligned at the top).</summary>
     [ObservableProperty] public partial bool CenterVertically { get; set; } = true;
     [ObservableProperty] public partial bool ShrinkToFit { get; set; } = true;
     [ObservableProperty]

@@ -74,35 +74,67 @@ public class PrintLayoutTests(ITestOutputHelper output)
         }
     }
 
-    // ------------------------------------------------------------ Centring
+    // ------------------------------------------------------------ Centring relative to each other
+
+    private static Placement At(int id, double x, double y, double w, double h) => new(id, x, y, w, h, false, 1);
+
+    [Fact]
+    public void Centre_NarrowImageBelowAWideOne_InTheMiddle()
+    {
+        var p = PrintAlignment.Centre([At(1, 0, 0, 80, 60), At(2, 0, 64, 40, 60)], 4, horizontally: true, vertically: true);
+        Assert.Equal((0, 0), (p[0].X, p[0].Y));
+        Assert.Equal((20, 64), (p[1].X, p[1].Y));
+    }
+
+    [Fact]
+    public void Centre_LessHighImageNextToAHigherOne_InTheMiddle()
+    {
+        var p = PrintAlignment.Centre([At(1, 0, 0, 60, 100), At(2, 64, 0, 80, 40)], 4, horizontally: true, vertically: true);
+        Assert.Equal((64, 30), (p[1].X, p[1].Y));
+    }
+
+    [Fact]
+    public void Centre_Nested_ColumnFirstAlignedWithinItself_ThenAgainstItsNeighbour()
+    {
+        // Column 1: 80 × 60 above 40 × 60 (124 high); column 2: 50 × 90 next to it
+        var p = PrintAlignment.Centre([At(1, 0, 0, 80, 60), At(2, 0, 64, 40, 60), At(3, 84, 0, 50, 90)], 4, true, true);
+        Assert.Equal(20, p[1].X, 6);                                      // in the middle below the wide one
+        Assert.Equal((84, 17), (p[2].X, p[2].Y));                         // in the middle of the higher column
+
+        var across = PrintAlignment.Centre([At(1, 0, 0, 80, 60), At(2, 0, 64, 40, 60), At(3, 84, 0, 50, 90)], 4, true, false);
+        Assert.Equal((20, 0), (p[1].X, across[2].Y));                     // only horizontally: column 2 stays at the top
+    }
+
+    [Fact]
+    public void Centre_Off_OrWithoutAStraightGap_LeavesThePlacements()
+    {
+        var two = new[] { At(1, 0, 0, 80, 60), At(2, 0, 64, 40, 60) };
+        Assert.Equal(two, PrintAlignment.Centre(two, 4, false, false));
+
+        // Pinwheel: no gap runs through the whole group in either direction
+        var pinwheel = new[] { At(1, 0, 0, 60, 20), At(2, 64, 0, 20, 60), At(3, 24, 64, 60, 20), At(4, 0, 24, 20, 60) };
+        Assert.Equal(pinwheel, PrintAlignment.Centre(pinwheel, 4, true, true));
+    }
+
+    [Fact]
+    public void Centre_GapSmallerThanTheImageGap_IsNoColumnBoundary()
+    {
+        // Side by side only 2 mm apart with a 4 mm gap: no column boundary, so the less high image is not centred
+        var p = PrintAlignment.Centre([At(1, 0, 0, 50, 100), At(2, 52, 0, 50, 20)], 4, true, true);
+        Assert.Equal((52, 0), (p[1].X, p[1].Y));
+        // With 4 mm it is one, and the image moves to the centre line
+        var q = PrintAlignment.Centre([At(1, 0, 0, 50, 100), At(2, 54, 0, 50, 20)], 4, true, true);
+        Assert.Equal((54, 40), (q[1].X, q[1].Y));
+    }
 
     [Theory]
     [InlineData(PackingMode.CutFriendly)]
     [InlineData(PackingMode.Dense)]
-    public void SeveralPerPage_GroupCentred_OrAtTheTopLeft(PackingMode mode)
+    public void SeveralPerPage_StayAtTheTopLeft_TheCentringIsRelative(PackingMode mode)
     {
-        // Portrait A4, margin 5, gap 3 (printable 200 × 287): two photos 90 × 130 side by side → group 183 × 130
-        var items = Many(2, 90, 130);
-        var centred = PrintLayout.Arrange(items, Options(mode, PageOrientation.Portrait, rotate: false)).Pages[0].Placements;
-        Assert.Equal(5 + (200 - 183) / 2.0, centred.Min(p => p.X), 6);
-        Assert.Equal(5 + (287 - 130) / 2.0, centred.Min(p => p.Y), 6);
-
-        var corner = PrintLayout.Arrange(items, Options(mode, PageOrientation.Portrait, rotate: false)
-            with { CenterHorizontally = false, CenterVertically = false }).Pages[0].Placements;
-        Assert.Equal((5, 5), (corner.Min(p => p.X), corner.Min(p => p.Y)));
-
-        // Only horizontally: centred across, at the top margin
-        var across = PrintLayout.Arrange(items, Options(mode, PageOrientation.Portrait, rotate: false)
-            with { CenterVertically = false }).Pages[0].Placements;
-        Assert.Equal((5 + (200 - 183) / 2.0, 5), (Math.Round(across.Min(p => p.X), 6), Math.Round(across.Min(p => p.Y), 6)));
-    }
-
-    [Fact]
-    public void OnePerPage_NotCentred_AtTheTopLeftMargin()
-    {
-        var r = PrintLayout.Arrange(Many(1, 60, 60), Options(PackingMode.OnePerPage) with { CenterHorizontally = false, CenterVertically = false });
-        var p = Assert.Single(Assert.Single(r.Pages).Placements);
-        Assert.Equal((5, 5), (p.X, p.Y));
+        var r = PrintLayout.Arrange(Many(2, 90, 130), Options(mode, PageOrientation.Portrait, rotate: false));
+        var p = r.Pages[0].Placements;
+        Assert.Equal((5, 5), (p.Min(x => x.X), p.Min(x => x.Y)));
     }
 
     // ------------------------------------------------------------ Size limits

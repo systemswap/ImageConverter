@@ -12,13 +12,12 @@ public enum PackingMode
     /// <summary>Several images per page, packed as densely as possible (MaxRects method).</summary>
     Dense,
 
-    /// <summary>Each image on its own page, centred (as set in <see cref="LayoutOptions.CenterHorizontally"/> and
-    /// <see cref="LayoutOptions.CenterVertically"/>).</summary>
+    /// <summary>Each image on its own page, centred.</summary>
     OnePerPage,
 
     /// <summary>
     /// Garland: images in their order in rows from left to right (or in columns from top to bottom), never rotated,
-    /// centred on the page as set.
+    /// centred on the page.
     /// </summary>
     Garland,
 }
@@ -71,10 +70,12 @@ public sealed record PrintItem(int Id, double WidthMm, double HeightMm);
 /// <param name="GarlandRowGapMm">Garland: gap between two rows (columns) in millimetres; negative = the same as
 /// <paramref name="GapMm"/>.</param>
 /// <param name="GarlandVertical">Garland: columns from top to bottom instead of rows from left to right.</param>
-/// <param name="CenterHorizontally">Centre the images between the left and right margin; otherwise at the left margin. Several
-/// per page: the group of a page as a whole; garland: every row by itself (in columns: the group of columns).</param>
-/// <param name="CenterVertically">Centre the images between the top and bottom margin; otherwise at the top margin. Garland in
-/// columns: every column by itself.</param>
+/// <param name="CenterHorizontally">Images one above the other on a common vertical centre line (a narrow image in the middle
+/// below a wide one), otherwise aligned at the left. Several per page: see <see cref="PrintAlignment"/>; garland: the rows
+/// relative to each other, in columns the images of a column. Does not move the group on the page.</param>
+/// <param name="CenterVertically">Images side by side on a common horizontal centre line (a less high image in the middle of
+/// a higher one), otherwise aligned at the top. Garland: the images of a row, in columns the columns relative to each
+/// other.</param>
 public sealed record LayoutOptions(
     PaperSize Paper,
     PageOrientation Orientation,
@@ -313,21 +314,8 @@ public static class PrintLayout
         }
 
         return new LayoutResult(
-            pages.Select(p => new LayoutPage(pw, ph, Centred(p, o, areaW, areaH))).ToList(),
+            pages.Select(p => new LayoutPage(pw, ph, PrintAlignment.Centre(p, gap, o.CenterHorizontally, o.CenterVertically))).ToList(),
             notPlaced);
-    }
-
-    /// <summary>
-    /// Moves the images of a page together so that their bounding box sits in the middle of the printable area (in the
-    /// directions set). A shift of the whole group keeps the gaps and every edge-to-edge cut.
-    /// </summary>
-    private static List<Placement> Centred(List<Placement> page, LayoutOptions o, double areaW, double areaH)
-    {
-        if (page.Count == 0 || (!o.CenterHorizontally && !o.CenterVertically)) return page;
-        var (left, top) = (page.Min(x => x.X), page.Min(x => x.Y));
-        var dx = o.CenterHorizontally ? o.MarginMm + (areaW - (page.Max(x => x.X + x.Width) - left)) / 2 - left : 0;
-        var dy = o.CenterVertically ? o.MarginMm + (areaH - (page.Max(x => x.Y + x.Height) - top)) / 2 - top : 0;
-        return page.Select(x => x with { X = x.X + dx, Y = x.Y + dy }).ToList();
     }
 
     /// <summary>
@@ -366,10 +354,10 @@ public static class PrintLayout
     /// <summary>
     /// Images in their order, never rotated: rows from left to right, a new row when the next image does not fit, a new
     /// page when the next row does not fit (or after the rows per page). Each image in its print size (after the size
-    /// limits, see <see cref="WithinLimits"/>). Images of a row are aligned at the top, as on a string; a row is as high as
-    /// its highest image. Every row is centred between the left and right margin and the rows together between the top and
-    /// bottom margin, or start at the left or top margin (<see cref="LayoutOptions.CenterHorizontally"/>,
-    /// <see cref="LayoutOptions.CenterVertically"/>). An image larger than the printable area is scaled down (with
+    /// limits, see <see cref="WithinLimits"/>). A row is as high as its highest image; the images of a row sit on its centre
+    /// line (<see cref="LayoutOptions.CenterVertically"/>) or at its top, as on a string. The rows are centred relative to
+    /// each other (<see cref="LayoutOptions.CenterHorizontally"/>) or aligned at the left; the block of rows is centred on
+    /// the page. An image larger than the printable area is scaled down (with
     /// <see cref="LayoutOptions.ShrinkToFit"/>). Images of a row are <see cref="LayoutOptions.GapMm"/> apart, the rows
     /// <see cref="LayoutOptions.GarlandRowGapMm"/>.
     /// </summary>
@@ -424,16 +412,18 @@ public static class PrintLayout
 
             var placements = new List<Placement>();
             var lines = new List<CutLine>();
-            var y = o.MarginMm + (o.CenterVertically ? (areaH - blockH) / 2 : 0);
+            var y = o.MarginMm + (areaH - blockH) / 2;
+            double RowWidth(List<(int Id, double W, double H, double Scale)> row) => row.Sum(e => e.W) + gap * (row.Count - 1);
+            var blockW = rows.Skip(first).Take(count).Max(RowWidth);
+            var blockLeft = o.MarginMm + (areaW - blockW) / 2;
             for (var r = 0; r < count; r++)
             {
                 var row = rows[first + r];
                 var rowH = row.Max(e => e.H);
-                var width = row.Sum(e => e.W) + gap * (row.Count - 1);
-                var x = o.MarginMm + (o.CenterHorizontally ? (areaW - width) / 2 : 0);
+                var x = blockLeft + (o.CenterHorizontally ? (blockW - RowWidth(row)) / 2 : 0);
                 foreach (var e in row)
                 {
-                    placements.Add(new Placement(e.Id, x, y, e.W, e.H, false, e.Scale));
+                    placements.Add(new Placement(e.Id, x, y + (o.CenterVertically ? (rowH - e.H) / 2 : 0), e.W, e.H, false, e.Scale));
                     x += e.W + gap;
                 }
                 // Above and below every row in the middle of the gap; between two rows one line serves both
@@ -494,8 +484,7 @@ public static class PrintLayout
 
             pages.Add(new LayoutPage(pw, ph,
             [
-                new Placement(item.Id, o.MarginMm + (o.CenterHorizontally ? (areaW - w) / 2 : 0),
-                    o.MarginMm + (o.CenterVertically ? (areaH - h) / 2 : 0), w, h, rotated, scale),
+                new Placement(item.Id, o.MarginMm + (areaW - w) / 2, o.MarginMm + (areaH - h) / 2, w, h, rotated, scale),
             ]));
         }
 
