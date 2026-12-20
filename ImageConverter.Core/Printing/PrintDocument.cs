@@ -31,11 +31,29 @@ public static class PrintDocument
     /// <param name="p">Placement on the page; <see cref="Placement.Scale"/> below 1 reduces the pixel size at the same DPI.</param>
     /// <param name="grayscale">Black and white: converts the image itself to greyscale, which also works when a
     /// printer driver ignores the "monochrome" option, and in the PDF.</param>
+    /// <param name="minDpi">Garland: at least this resolution for the printed size of the placement, because there the
+    /// size comes from the garland height and not from the image's DPI setting; 0 = as set.</param>
     /// <returns>JPEG (quality 95, without chroma subsampling), or PNG if the image has transparency; 8 bits per channel.</returns>
-    public static byte[] RenderForPrint(MagickImage source, ExportOptions o, Placement p, bool grayscale = false)
+    public static byte[] RenderForPrint(MagickImage source, ExportOptions o, Placement p, bool grayscale = false, int minDpi = 0)
     {
         var options = o with { Color = ColorMode.ConvertToSrgb, Metadata = MetadataMode.RemoveAll };
-        if (p.Scale < 1)
+        if (minDpi > 0)
+        {
+            // Pixels for the printed size at the resolution; grain and sharpening scale with the image
+            var dpi = Math.Max(Math.Max(1, o.Dpi), minDpi);
+            var (wMm, hMm) = p.Rotated ? (p.Height, p.Width) : (p.Width, p.Height);
+            var w = Math.Max(1, (int)Math.Round(wMm / MmPerInch * dpi));
+            var factor = w / (double)Math.Max(1, o.Width);
+            options = options with
+            {
+                Width = w,
+                Height = Math.Max(1, (int)Math.Round(hMm / MmPerInch * dpi)),
+                Dpi = dpi,
+                SharpenSigma = o.SharpenSigma * factor,
+                GrainScale = o.GrainScale * factor,
+            };
+        }
+        else if (p.Scale < 1)
         {
             // Printed smaller, so also render with correspondingly fewer pixels (same DPI).
             options = options with
@@ -108,7 +126,9 @@ public static class PrintDocument
                 gfx.DrawImage(image, Pt(p.X), Pt(p.Y), Pt(p.Width), Pt(p.Height));
             }
 
-            if (cutMarks)
+            if (cutMarks && page.CutLines is { } lines)
+                DrawCutLines(gfx, lines);
+            else if (cutMarks)
                 foreach (var p in page.Placements)
                     DrawCutMarks(gfx, p, gapMm);
         }
@@ -117,6 +137,20 @@ public static class PrintDocument
     }
 
     private static double Pt(double mm) => XUnit.FromMillimeter(mm).Point;
+
+    /// <summary>Width of the garland cutting lines in millimetres: as thin as a printer draws reliably.</summary>
+    internal const double CutLineWidthMm = 0.1;
+
+    /// <summary>Grey of the garland cutting lines (0–255): visible for the cutter, barely noticeable at the edge of a strip.</summary>
+    internal const byte CutLineGrey = 185;
+
+    /// <summary>Garland: very thin light grey lines across the printable area, above and below every row.</summary>
+    private static void DrawCutLines(XGraphics gfx, IReadOnlyList<CutLine> lines)
+    {
+        var pen = new XPen(XColor.FromArgb(255, CutLineGrey, CutLineGrey, CutLineGrey), Pt(CutLineWidthMm));
+        foreach (var l in lines)
+            gfx.DrawLine(pen, Pt(l.X1), Pt(l.Y), Pt(l.X2), Pt(l.Y));
+    }
 
     /// <summary>
     /// Draws fine corner marks outside the image, in the gap between the images. They show where to cut without

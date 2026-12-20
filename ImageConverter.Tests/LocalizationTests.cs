@@ -73,6 +73,7 @@ public sealed partial class LocalizationTests : IDisposable
         texts.UnionWith(PrintDialogViewModel.ModeLabels);
         texts.UnionWith(PrintDialogViewModel.ColorModeLabels);
         texts.UnionWith(PrintDialogViewModel.DuplexLabels);
+        texts.UnionWith(PrintDialogViewModel.RowLabels.Where(r => !int.TryParse(r, out _)));   // the numbers stay as they are
         texts.Add("Als PDF speichern");
         foreach (var f in FilterOption.All) { texts.Add(f.Description); texts.Add(f.BestFor); }
         foreach (var m in AiModelCatalog.All) { texts.Add(m.Name); texts.Add(m.Purpose); texts.Add(m.Description); texts.Add(m.Origin); }

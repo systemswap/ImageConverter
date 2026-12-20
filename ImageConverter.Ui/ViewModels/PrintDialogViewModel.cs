@@ -68,7 +68,13 @@ public partial class PrintDialogViewModel : ViewModelBase
     public IReadOnlyList<PaperSize> Papers { get; }
     // The values are the German texts (used as keys); the translation is displayed (ComboBox.tr).
     internal static readonly string[] OrientationLabels = ["Automatisch", "Hochformat", "Querformat"];
-    internal static readonly string[] ModeLabels = ["Mehrere pro Seite — schneidefreundlich", "Mehrere pro Seite — möglichst dicht", "Ein Bild pro Seite"];
+    internal static readonly string[] ModeLabels = ["Mehrere pro Seite — schneidefreundlich", "Mehrere pro Seite — möglichst dicht", "Ein Bild pro Seite",
+        GarlandLabel];
+    internal const string GarlandLabel = "Girlande — alle gleich hoch, in Reihen";
+    internal static readonly string[] RowLabels = ["So viele wie passen", "1", "2", "3", "4", "5", "6"];
+
+    /// <summary>Garland: images are printed at least this sharp, because their size comes from the garland height.</summary>
+    internal const int GarlandDpi = 300;
     internal static readonly string[] ColorModeLabels = ["Farbe", "Schwarzweiß"];
     internal static readonly string[] DuplexLabels = ["Einseitig", "Doppelseitig — lange Kante", "Doppelseitig — kurze Kante"];
 
@@ -76,6 +82,7 @@ public partial class PrintDialogViewModel : ViewModelBase
     public IReadOnlyList<string> Modes => ModeLabels;
     public IReadOnlyList<string> ColorModes => ColorModeLabels;
     public IReadOnlyList<string> DuplexModes => DuplexLabels;
+    public IReadOnlyList<string> RowChoices => RowLabels;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(PrimaryButtonText), nameof(MarginHint), nameof(CopiesAvailable),
@@ -84,7 +91,27 @@ public partial class PrintDialogViewModel : ViewModelBase
 
     [ObservableProperty] public partial PaperSize SelectedPaper { get; set; }
     [ObservableProperty] public partial string SelectedOrientation { get; set; }
-    [ObservableProperty] public partial string SelectedMode { get; set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsGarland), nameof(IsNotGarland), nameof(ShowCutMarks))]
+    public partial string SelectedMode { get; set; }
+
+    /// <summary>Garland: all images at the same height, in rows, never rotated.</summary>
+    public bool IsGarland => SelectedMode == GarlandLabel;
+    public bool IsNotGarland => !IsGarland;
+
+    /// <summary>Garland: height of every image in millimetres.</summary>
+    [ObservableProperty] public partial decimal GarlandHeightMm { get; set; } = 60;
+
+    /// <summary>Garland: rows per sheet ("So viele wie passen" or a number).</summary>
+    [ObservableProperty] public partial string GarlandRows { get; set; } = RowLabels[0];
+
+    /// <summary>Garland: thin light grey lines above and below every row across the printable area.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowCutMarks))]
+    public partial bool GarlandLines { get; set; } = true;
+
+    /// <summary>What the preview and the print draw: the garland lines or the corner marks.</summary>
+    public bool ShowCutMarks => IsGarland ? GarlandLines : CutMarks;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(MarginHint))]
@@ -93,7 +120,9 @@ public partial class PrintDialogViewModel : ViewModelBase
     [ObservableProperty] public partial decimal GapMm { get; set; } = 4;
     [ObservableProperty] public partial bool AllowRotation { get; set; } = true;
     [ObservableProperty] public partial bool ShrinkToFit { get; set; } = true;
-    [ObservableProperty] public partial bool CutMarks { get; set; } = true;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowCutMarks))]
+    public partial bool CutMarks { get; set; } = true;
     [ObservableProperty] public partial decimal Copies { get; set; } = 1;
     [ObservableProperty] public partial string SelectedColorMode { get; set; }
     [ObservableProperty] public partial string SelectedDuplex { get; set; }
@@ -150,6 +179,8 @@ public partial class PrintDialogViewModel : ViewModelBase
     partial void OnGapMmChanged(decimal value) => Relayout();
     partial void OnAllowRotationChanged(bool value) => Relayout();
     partial void OnShrinkToFitChanged(bool value) => Relayout();
+    partial void OnGarlandHeightMmChanged(decimal value) => Relayout();
+    partial void OnGarlandRowsChanged(string value) => Relayout();
     partial void OnPrintAllChanged(bool value) => Relayout();
     partial void OnSelectedPrinterChanged(PrinterChoice value)
     {
@@ -279,9 +310,12 @@ public partial class PrintDialogViewModel : ViewModelBase
         {
             "Mehrere pro Seite — möglichst dicht" => PackingMode.Dense,
             "Ein Bild pro Seite" => PackingMode.OnePerPage,
+            GarlandLabel => PackingMode.Garland,
             _ => PackingMode.CutFriendly,
         },
-        ShrinkToFit);
+        ShrinkToFit,
+        (double)GarlandHeightMm,
+        int.TryParse(GarlandRows, out var rows) ? rows : 0);
 
     private void Relayout()
     {
@@ -345,15 +379,16 @@ public partial class PrintDialogViewModel : ViewModelBase
                 SelectedColorMode == ColorModes[1]);
 
             // Image for a placement: from the history or freshly loaded, as for the export
+            var garland = IsGarland;
             byte[] ImageFor(Placement p)
             {
                 var source = sources[p.ItemId];
                 var (image, owned, _, _) = _main.GetImageAsync(source.Path).GetAwaiter().GetResult();
-                try { return PrintDocument.RenderForPrint(image, source.Options, p, settings.Grayscale); }
+                try { return PrintDocument.RenderForPrint(image, source.Options, p, settings.Grayscale, garland ? GarlandDpi : 0); }
                 finally { if (owned) image.Dispose(); }
             }
 
-            var cutMarks = CutMarks;
+            var cutMarks = ShowCutMarks;
             var gap = (double)GapMm;
             var paper = SelectedPaper;
 

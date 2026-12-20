@@ -299,7 +299,15 @@ public static class SystemPrinters
                 g.DrawImage(bmp, new RectangleF((float)p.X - offX, (float)p.Y - offY, (float)p.Width, (float)p.Height));
             }
 
-            if (cutMarks)
+            if (cutMarks && page.CutLines is { } lines)
+            {
+                // Garland: lines across the printable area, as in the PDF
+                using var linePen = new Pen(Color.FromArgb(PrintDocument.CutLineGrey, PrintDocument.CutLineGrey, PrintDocument.CutLineGrey),
+                    (float)PrintDocument.CutLineWidthMm);
+                foreach (var l in lines)
+                    g.DrawLine(linePen, (float)l.X1 - offX, (float)l.Y - offY, (float)l.X2 - offX, (float)l.Y - offY);
+            }
+            else if (cutMarks)
             {
                 using var pen = new Pen(Color.FromArgb(90, 90, 90), 0.12f);
                 const float offset = 0.6f;

@@ -103,10 +103,25 @@
                                         <TextBlock TextWrapping="Wrap" Text="{l:T 'Spart Papier, aber nicht jede Schnittlinie geht durch das ganze Blatt.'}" />
                                         <TextBlock TextWrapping="Wrap" FontWeight="SemiBold" Text="{l:T 'Ein Bild pro Seite'}" />
                                         <TextBlock TextWrapping="Wrap" Text="{l:T 'Jedes Bild mittig auf einem eigenen Blatt.'}" />
+                                        <TextBlock TextWrapping="Wrap" FontWeight="SemiBold" Text="{l:T 'Girlande'}" />
+                                        <TextBlock TextWrapping="Wrap" Text="{l:T 'Alle Bilder gleich hoch und in ihrer Reihenfolge, in Reihen nebeneinander, nie gedreht. Liegt ein Rahmen auf einem Bild, wird nur sein Inhalt gedruckt.'}" />
                                     </StackPanel>
                                 </ToolTip.Tip>
                             </ComboBox>
 
+                            <!-- Girlande: Höhe für alle Bilder und Reihen pro Blatt -->
+                            <Grid Classes="row" ColumnDefinitions="76,*,Auto" IsVisible="{Binding IsGarland}">
+                                <TextBlock Grid.Column="0" Classes="label" Text="{l:T 'Höhe'}" />
+                                <NumericUpDown Grid.Column="1" Value="{Binding GarlandHeightMm}" Minimum="5" Maximum="1000"
+                                               Increment="1" FormatString="0.#"
+                                               ToolTip.Tip="{l:T 'Höhe jedes Bildes. Die Breite ergibt sich aus dem Rahmen bzw. dem Seitenverhältnis des Bildes.'}" />
+                                <TextBlock Grid.Column="2" Classes="label" Text="mm" Margin="7,0,0,0" />
+                            </Grid>
+                            <Grid Classes="row" ColumnDefinitions="76,*" IsVisible="{Binding IsGarland}">
+                                <TextBlock Grid.Column="0" Classes="label" Text="{l:T 'Reihen'}" />
+                                <ComboBox Classes="tr" Grid.Column="1" ItemsSource="{Binding RowChoices}" SelectedItem="{Binding GarlandRows}"
+                                          ToolTip.Tip="{l:T 'Wie viele Reihen auf ein Blatt kommen. Eine einzelne Reihe sitzt in der Mitte des Blatts.'}" />
+                            </Grid>
                             <Grid Classes="row" ColumnDefinitions="76,*,Auto">
                                 <TextBlock Grid.Column="0" Classes="label" Text="{l:T 'Abstand'}" />
                                 <NumericUpDown Grid.Column="1" Value="{Binding GapMm}" Minimum="0" Maximum="50"
@@ -123,11 +138,13 @@
                             </Grid>
 
                             <StackPanel Spacing="2">
-                                <CheckBox IsChecked="{Binding AllowRotation}" Content="{l:T 'Bilder drehen, wenn es Platz spart'}"
+                                <CheckBox IsChecked="{Binding AllowRotation}" IsVisible="{Binding IsNotGarland}" Content="{l:T 'Bilder drehen, wenn es Platz spart'}"
                                           ToolTip.Tip="{l:T 'Ein Bild darf quer liegen, wenn dadurch weniger Seiten nötig sind. Bei Gleichstand bleiben Fotos aufrecht.'}" />
                                 <CheckBox IsChecked="{Binding ShrinkToFit}" Content="{l:T 'Zu große Bilder verkleinern'}"
                                           ToolTip.Tip="{l:T 'Passt ein Bild nicht auf das Papier, wird es so weit verkleinert, dass es passt. Sonst wird es nicht gedruckt.'}" />
-                                <CheckBox IsChecked="{Binding CutMarks}" Content="{l:T 'Schnittmarken'}"
+                                <CheckBox IsChecked="{Binding GarlandLines}" IsVisible="{Binding IsGarland}" Content="{l:T 'Schnittlinien zwischen den Reihen'}"
+                                          ToolTip.Tip="{l:T 'Sehr dünne hellgraue Linien über den ganzen Druckbereich, über und unter jeder Reihe – zum Schneiden.'}" />
+                                <CheckBox IsChecked="{Binding CutMarks}" IsVisible="{Binding IsNotGarland}" Content="{l:T 'Schnittmarken'}"
                                           ToolTip.Tip="{l:T 'Feine Eckmarken im Abstand zwischen den Bildern — zeigen, wo geschnitten wird, ohne ins Bild zu ragen.'}" />
                             </StackPanel>
                         </StackPanel>
@@ -161,7 +178,7 @@
                                         Thumbnails="{Binding Thumbnails}"
                                         MarginMm="{Binding MarginMm}"
                                         GapMm="{Binding GapMm}"
-                                        CutMarks="{Binding CutMarks}" />
+                                        CutMarks="{Binding ShowCutMarks}" />
                         <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsLoading}"
                                      VerticalAlignment="Top" Height="3" MinHeight="3" CornerRadius="0" />
                     </Grid>

@@ -14,6 +14,12 @@ public enum PackingMode
 
     /// <summary>Each image on its own page, centred.</summary>
     OnePerPage,
+
+    /// <summary>
+    /// Garland: all images at the same height (<see cref="LayoutOptions.GarlandHeightMm"/>), never rotated, in their
+    /// order, in rows from left to right; the rows are centred on the page.
+    /// </summary>
+    Garland,
 }
 
 /// <summary>Page orientation; <see cref="Auto"/> chooses the better one per layout or per image.</summary>
@@ -56,6 +62,8 @@ public sealed record PrintItem(int Id, double WidthMm, double HeightMm);
 /// <param name="AllowRotation">Whether images may be rotated by 90°.</param>
 /// <param name="Mode">Packing method.</param>
 /// <param name="ShrinkToFit">Whether images that are too large for the printable area are scaled down; otherwise they are not placed.</param>
+/// <param name="GarlandHeightMm">Garland: height of every image in millimetres.</param>
+/// <param name="GarlandRows">Garland: rows per page; 0 = as many as fit.</param>
 public sealed record LayoutOptions(
     PaperSize Paper,
     PageOrientation Orientation,
@@ -63,7 +71,9 @@ public sealed record LayoutOptions(
     double GapMm,
     bool AllowRotation,
     PackingMode Mode,
-    bool ShrinkToFit);
+    bool ShrinkToFit,
+    double GarlandHeightMm = 60,
+    int GarlandRows = 0);
 
 /// <summary>
 /// Position of an image on the page (mm, origin at the top left of the page).
@@ -81,11 +91,20 @@ public sealed record LayoutOptions(
 /// <param name="Scale">Scale factor relative to the print size of the item (1 = unchanged).</param>
 public sealed record Placement(int ItemId, double X, double Y, double Width, double Height, bool Rotated, double Scale);
 
+/// <summary>A horizontal cutting line on the page (mm, origin at the top left of the page).</summary>
+/// <param name="X1">Start in millimetres from the left edge.</param>
+/// <param name="X2">End in millimetres from the left edge.</param>
+/// <param name="Y">Distance from the top edge in millimetres.</param>
+public readonly record struct CutLine(double X1, double X2, double Y);
+
 /// <summary>One page of the layout.</summary>
 /// <param name="WidthMm">Page width in millimetres, according to the orientation.</param>
 /// <param name="HeightMm">Page height in millimetres, according to the orientation.</param>
 /// <param name="Placements">The images on this page.</param>
-public sealed record LayoutPage(double WidthMm, double HeightMm, IReadOnlyList<Placement> Placements);
+/// <param name="CutLines">Garland: lines above and below every row across the printable area, in the middle of the gap;
+/// null for the other methods (they use corner marks).</param>
+public sealed record LayoutPage(double WidthMm, double HeightMm, IReadOnlyList<Placement> Placements,
+    IReadOnlyList<CutLine>? CutLines = null);
 
 /// <summary>Result of <see cref="PrintLayout.Arrange"/>.</summary>
 /// <param name="Pages">The pages with their placements.</param>
@@ -117,12 +136,13 @@ public static class PrintLayout
         if (o.Mode == PackingMode.OnePerPage)
             return OnePerPage(items, o);
 
+        Func<IReadOnlyList<PrintItem>, LayoutOptions, bool, LayoutResult> arrange = o.Mode == PackingMode.Garland ? Garland : Pack;
         if (o.Orientation != PageOrientation.Auto)
-            return Pack(items, o, o.Orientation == PageOrientation.Landscape);
+            return arrange(items, o, o.Orientation == PageOrientation.Landscape);
 
         // Automatic: the orientation with the better score (see below); portrait on a tie.
-        var portrait = Pack(items, o, landscape: false);
-        var landscape = Pack(items, o, landscape: true);
+        var portrait = arrange(items, o, false);
+        var landscape = arrange(items, o, true);
         return Score(landscape).CompareTo(Score(portrait)) < 0 ? landscape : portrait;
 
         // Fewer unplaced images before fewer pages before fewer rotated images.
@@ -261,6 +281,83 @@ public static class PrintLayout
         var turned = allowRotation ? Math.Min(areaW / h, areaH / w) : 0;
         var best = Math.Max(straight, turned);
         return best >= 1 - Eps ? 1 : best;
+    }
+
+    // ------------------------------------------------------------ Garland
+
+    /// <summary>
+    /// All images at the same height, never rotated, in their order: rows from left to right, a new row when the next
+    /// image does not fit, a new page after the rows per page. Rows and the images in a row are centred; an image that
+    /// would be wider than the printable area is scaled down (with <see cref="LayoutOptions.ShrinkToFit"/>) and centred
+    /// vertically in its row.
+    /// </summary>
+    private static LayoutResult Garland(IReadOnlyList<PrintItem> items, LayoutOptions o, bool landscape)
+    {
+        var (pw, ph) = PageSize(o.Paper, landscape);
+        var areaW = pw - 2 * o.MarginMm;
+        var areaH = ph - 2 * o.MarginMm;
+        var gap = Math.Max(0, o.GapMm);
+        var height = o.GarlandHeightMm;
+        var notPlaced = new List<int>();
+
+        if (areaW <= 0 || areaH <= 0 || height <= 0 || (height > areaH + Eps && !o.ShrinkToFit))
+            return new LayoutResult([], items.Select(i => i.Id).ToList());
+        height = Math.Min(height, areaH);
+
+        var fit = Math.Max(1, (int)Math.Floor((areaH + gap + Eps) / (height + gap)));
+        var rowsPerPage = o.GarlandRows > 0 ? Math.Min(o.GarlandRows, fit) : fit;
+        var blockH = rowsPerPage * height + (rowsPerPage - 1) * gap;
+        var top = o.MarginMm + (areaH - blockH) / 2;
+
+        // Rows of (item, width, height, scale), in order; a page holds rowsPerPage rows
+        var rows = new List<List<(int Id, double W, double H, double Scale)>>();
+        var rowWidth = 0.0;
+        foreach (var item in items)
+        {
+            if (item.WidthMm <= 0 || item.HeightMm <= 0) { notPlaced.Add(item.Id); continue; }
+            var scale = height / item.HeightMm;
+            var w = item.WidthMm * scale;
+            var h = height;
+            if (w > areaW + Eps)
+            {
+                if (!o.ShrinkToFit) { notPlaced.Add(item.Id); continue; }
+                var s = areaW / w;
+                (w, h, scale) = (areaW, h * s, scale * s);
+            }
+            if (rows.Count == 0 || rowWidth + gap + w > areaW + Eps)
+            {
+                rows.Add([]);
+                rowWidth = -gap;
+            }
+            rows[^1].Add((item.Id, w, h, scale));
+            rowWidth += gap + w;
+        }
+
+        var pages = new List<LayoutPage>();
+        for (var first = 0; first < rows.Count; first += rowsPerPage)
+        {
+            var placements = new List<Placement>();
+            var lines = new List<CutLine>();
+            for (var r = 0; r < rowsPerPage && first + r < rows.Count; r++)
+            {
+                var row = rows[first + r];
+                var y = top + r * (height + gap);
+                var width = row.Sum(e => e.W) + gap * (row.Count - 1);
+                var x = o.MarginMm + (areaW - width) / 2;
+                foreach (var e in row)
+                {
+                    placements.Add(new Placement(e.Id, x, y + (height - e.H) / 2, e.W, e.H, false, e.Scale));
+                    x += e.W + gap;
+                }
+                // Above and below every row in the middle of the gap; between two rows one line serves both
+                var above = Math.Max(o.MarginMm, y - gap / 2);
+                if (r == 0 || Math.Abs(lines[^1].Y - above) > Eps) lines.Add(new CutLine(o.MarginMm, pw - o.MarginMm, above));
+                lines.Add(new CutLine(o.MarginMm, pw - o.MarginMm, Math.Min(ph - o.MarginMm, y + height + gap / 2)));
+            }
+            pages.Add(new LayoutPage(pw, ph, placements, lines));
+        }
+
+        return new LayoutResult(pages, notPlaced);
     }
 
     // ------------------------------------------------------------ One per page

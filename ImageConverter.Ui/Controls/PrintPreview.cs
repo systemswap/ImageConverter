@@ -43,6 +43,7 @@ public sealed class PrintPreview : Control
         new ImmutableSolidColorBrush(Color.FromArgb(150, 47, 111, 235)), 1, new ImmutableDashStyle([4, 3], 0));
     private static readonly IPen ImageEdgePen = new ImmutablePen(new ImmutableSolidColorBrush(Color.FromArgb(60, 0, 0, 0)), 0.5);
     private static readonly IPen CutPen = new ImmutablePen(new ImmutableSolidColorBrush(Color.FromRgb(90, 90, 90)), 0.8);
+    private static readonly IPen CutLinePen = new ImmutablePen(new ImmutableSolidColorBrush(Color.FromRgb(185, 185, 185)), 0.8);
 
     static PrintPreview()
     {
@@ -100,8 +101,16 @@ public sealed class PrintPreview : Control
             context.DrawRectangle(null, ImageEdgePen, r);
         }
 
-        if (CutMarks)
+        if (CutMarks && page.CutLines is { } lines)
+        {
+            // Garland: lines across the printable area, as in the PDF
+            foreach (var l in lines)
+                context.DrawLine(CutLinePen, Mm(l.X1, l.Y, 0, 0).TopLeft, Mm(l.X2, l.Y, 0, 0).TopLeft);
+        }
+        else if (CutMarks)
+        {
             DrawCutMarks(context, page, Mm);
+        }
     }
 
     // Same as in the PDF (PrintDocument.DrawCutMarks): corner marks outside the image that never reach the neighbouring image.

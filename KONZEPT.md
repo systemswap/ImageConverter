@@ -188,6 +188,12 @@ seinen Namen in allen Sprachen.
 - Papierformat (A4, A5, A3, Letter, 10×15 …), Hoch-/Querformat, Anzahl Kopien.
 - Bild größer als die bedruckbare Fläche: Hinweis plus Option „auf Seite verkleinern".
 - **Seitenvorschau** mit Rand und Anordnung, bevor gedruckt wird.
+- **Girlande** (umgesetzt in 0.12.29 beta, Anordnung im Druckfenster): alle Bilder gleich hoch (Höhe in mm), in ihrer
+  Reihenfolge in Reihen von links nach rechts, nie gedreht; Reihen pro Blatt „so viele wie passen“ oder eine feste Zahl, eine
+  einzelne Reihe sitzt in der Mitte. Liegt ein Rahmen auf einem Bild, gibt er Inhalt und Seitenverhältnis vor. Schnittlinien:
+  sehr dünn (0,1 mm) und hellgrau über den ganzen Druckbereich, über und unter jeder Reihe in der Mitte des Abstands –
+  voreingestellt an, abschaltbar. Weil die Größe aus der Girlandenhöhe kommt und nicht aus der DPI des Bildes, wird mit
+  mindestens 300 DPI gerechnet. Rechnet `PrintLayout.Garland` (Core, getestet in `GarlandLayoutTests`).
 
 Technik (Vorschlag): Avalonia hat keine Druckfunktion. Die Anordnung der Bilder auf
 den Seiten rechnet der Core (plattformunabhängig, testbar). Daraus entsteht pro Seite ein
