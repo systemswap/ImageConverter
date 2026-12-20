@@ -191,6 +191,9 @@ seinen Namen in allen Sprachen.
 - **Girlande** (umgesetzt in 0.12.29 beta, Anordnung im Druckfenster): Bilder in ihrer Reihenfolge, nie gedreht.
   - **Maß:** alle gleich hoch oder – seit 0.12.34 beta – alle gleich breit (Maß in mm, das andere folgt dem Seitenverhältnis
     bzw. dem Rahmen), oder jedes in der Druckgröße aus GRÖSSE (0.12.30 beta).
+  - **Höchstens Breite × Höhe** (0.12.35 beta): jedes Bild so groß, wie es in das Feld passt – was zuerst erreicht ist, gilt
+    (Faktor = min(Breite/Bildbreite, Höhe/Bildhöhe)). Beispiel 75 × 100 mm: Querformat wird 75 mm breit, ein Hochkant-Bild 1:2
+    nur 50 mm breit statt 150 mm hoch. Bei Spalten werden Feld und Bild zusammen gespiegelt, die Größen bleiben dieselben.
   - **Richtung** (0.12.34 beta): Reihen von links nach rechts, untereinander; oder Spalten von oben nach unten,
     nebeneinander. Spalten rechnet `PrintLayout` als Reihen auf dem an der Diagonale gespiegelten Blatt – dieselben Regeln
     für beide.

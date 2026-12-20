@@ -72,7 +72,7 @@ public partial class PrintDialogViewModel : ViewModelBase
         GarlandLabel];
     internal const string GarlandLabel = "Girlande — Reihen oder Spalten";
     internal static readonly string[] RowLabels = ["So viele wie passen", "1", "2", "3", "4", "5", "6"];
-    internal static readonly string[] FitLabels = ["Alle gleich hoch", "Alle gleich breit", "Jedes in seiner Größe"];
+    internal static readonly string[] FitLabels = ["Alle gleich hoch", "Alle gleich breit", "Höchstens Breite × Höhe", "Jedes in seiner Größe"];
     internal static readonly string[] DirectionLabels = ["Reihen – waagerecht", "Spalten – senkrecht"];
 
     /// <summary>Garland: images are printed at least this sharp, because their size comes from the garland height.</summary>
@@ -96,32 +96,42 @@ public partial class PrintDialogViewModel : ViewModelBase
     [ObservableProperty] public partial PaperSize SelectedPaper { get; set; }
     [ObservableProperty] public partial string SelectedOrientation { get; set; }
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsGarland), nameof(IsNotGarland), nameof(ShowCutMarks))]
+    [NotifyPropertyChangedFor(nameof(IsGarland), nameof(IsNotGarland), nameof(ShowCutMarks), nameof(ShowGarlandWidth), nameof(ShowGarlandHeight))]
     public partial string SelectedMode { get; set; }
 
     /// <summary>Garland: all images at the same height, in rows, never rotated.</summary>
     public bool IsGarland => SelectedMode == GarlandLabel;
     public bool IsNotGarland => !IsGarland;
 
-    /// <summary>Garland: all images at the same height, at the same width, or each in the print size set under "Size".</summary>
+    /// <summary>
+    /// Garland: all images at the same height, at the same width, as large as they fit into a width × height, or each in
+    /// the print size set under "Size".
+    /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(GarlandHasSize), nameof(GarlandSizeLabel), nameof(GarlandSizeTip))]
+    [NotifyPropertyChangedFor(nameof(ShowGarlandWidth), nameof(ShowGarlandHeight), nameof(GarlandWidthTip), nameof(GarlandHeightTip))]
     public partial string GarlandFitChoice { get; set; } = FitLabels[0];
 
     private GarlandFit Fit => Array.IndexOf(FitLabels, GarlandFitChoice) switch
     {
         1 => GarlandFit.SameWidth,
-        2 => GarlandFit.OwnSize,
+        2 => GarlandFit.WithinBox,
+        3 => GarlandFit.OwnSize,
         _ => GarlandFit.SameHeight,
     };
 
-    /// <summary>Garland: the height or width every image gets, in millimetres.</summary>
-    [ObservableProperty] public partial decimal GarlandSizeMm { get; set; } = 60;
+    /// <summary>Garland: the width every image gets (same width), or at most gets (within width × height), in millimetres.</summary>
+    [ObservableProperty] public partial decimal GarlandWidthMm { get; set; } = 80;
 
-    public bool GarlandHasSize => Fit != GarlandFit.OwnSize;
-    public string GarlandSizeLabel => Fit == GarlandFit.SameWidth ? Tr.T("Breite") : Tr.T("Höhe");
-    public string GarlandSizeTip => Fit == GarlandFit.SameWidth
-        ? Tr.T("Breite jedes Bildes. Die Höhe ergibt sich aus dem Rahmen bzw. dem Seitenverhältnis des Bildes.")
+    /// <summary>Garland: the height every image gets (same height), or at most gets (within width × height), in millimetres.</summary>
+    [ObservableProperty] public partial decimal GarlandHeightMm { get; set; } = 60;
+
+    public bool ShowGarlandWidth => IsGarland && Fit is GarlandFit.SameWidth or GarlandFit.WithinBox;
+    public bool ShowGarlandHeight => IsGarland && Fit is GarlandFit.SameHeight or GarlandFit.WithinBox;
+
+    private string BoxTip => Tr.T("Jedes Bild so groß, wie es in Breite × Höhe passt: Was zuerst erreicht ist, gilt; das andere Maß folgt dem Seitenverhältnis. So werden Hochkant-Bilder schmaler statt zu hoch.");
+    public string GarlandWidthTip => Fit == GarlandFit.WithinBox ? BoxTip
+        : Tr.T("Breite jedes Bildes. Die Höhe ergibt sich aus dem Rahmen bzw. dem Seitenverhältnis des Bildes.");
+    public string GarlandHeightTip => Fit == GarlandFit.WithinBox ? BoxTip
         : Tr.T("Höhe jedes Bildes. Die Breite ergibt sich aus dem Rahmen bzw. dem Seitenverhältnis des Bildes.");
 
     /// <summary>Garland: rows from left to right, or columns from top to bottom.</summary>
@@ -226,7 +236,8 @@ public partial class PrintDialogViewModel : ViewModelBase
     partial void OnGapMmChanged(decimal value) => Relayout();
     partial void OnAllowRotationChanged(bool value) => Relayout();
     partial void OnShrinkToFitChanged(bool value) => Relayout();
-    partial void OnGarlandSizeMmChanged(decimal value) => Relayout();
+    partial void OnGarlandWidthMmChanged(decimal value) => Relayout();
+    partial void OnGarlandHeightMmChanged(decimal value) => Relayout();
     partial void OnGarlandFitChoiceChanged(string value) => Relayout();
     partial void OnGarlandDirectionChanged(string value) => Relayout();
     partial void OnGarlandRowsChanged(string value) => Relayout();
@@ -364,11 +375,12 @@ public partial class PrintDialogViewModel : ViewModelBase
             _ => PackingMode.CutFriendly,
         },
         ShrinkToFit,
-        (double)GarlandSizeMm,
+        (double)GarlandHeightMm,
         int.TryParse(GarlandRows, out var rows) ? rows : 0,
         (double)GarlandRowGapMm,
         Fit,
-        GarlandVertical);
+        GarlandVertical,
+        (double)GarlandWidthMm);
 
     private void Relayout()
     {
