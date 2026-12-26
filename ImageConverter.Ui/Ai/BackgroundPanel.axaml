@@ -3,22 +3,24 @@
              xmlns:l="using:ImageConverter.Localization"
              xmlns:ai="using:ImageConverter.Ai"
              xmlns:core="using:ImageConverter.Core.Ai"
+             xmlns:img="using:ImageConverter.Core.Imaging"
              x:Class="ImageConverter.Ai.BackgroundPanel"
              x:DataType="ai:BackgroundViewModel">
 
+    <StackPanel Spacing="10">
     <!-- Hintergrund: Motiv automatisch freistellen, Hintergrund transparent oder unscharf; Rot/Grün zum Nachbessern -->
     <HeaderedContentControl Header="{l:T 'HINTERGRUND'}">
         <StackPanel>
 
-            <!-- Noch kein Modell -->
-            <StackPanel IsVisible="{Binding !HasModels}" Spacing="6">
+            <!-- Noch kein Modell: der Zauberstab geht trotzdem -->
+            <StackPanel IsVisible="{Binding !HasModels}" Spacing="6" Margin="0,0,0,8">
                 <TextBlock Classes="hint" TextWrapping="Wrap"
-                           Text="{l:T 'Zum Freistellen wird ein Modell gebraucht (BiRefNet oder BEN2). Es läuft komplett auf deinem Rechner und wird einmalig heruntergeladen.'}" />
+                           Text="{l:T 'Zum automatischen Freistellen wird ein Modell gebraucht (BiRefNet oder BEN2). Es läuft komplett auf deinem Rechner und wird einmalig heruntergeladen. Ohne Modell sagt der Zauberstab, was Hintergrund ist.'}" />
                 <Button HorizontalAlignment="Left" Content="{l:T 'Modelle laden …'}" Command="{Binding OpenModelsCommand}" />
             </StackPanel>
 
-            <StackPanel IsVisible="{Binding HasModels}">
-                <Grid Classes="row" ColumnDefinitions="76,*">
+            <StackPanel>
+                <Grid Classes="row" ColumnDefinitions="76,*" IsVisible="{Binding HasModels}">
                     <TextBlock Grid.Column="0" Classes="label" Text="{l:T 'Modell'}" />
                     <ComboBox Grid.Column="1" HorizontalAlignment="Stretch"
                               ItemsSource="{Binding Available}" SelectedItem="{Binding SelectedModel}"
@@ -66,22 +68,24 @@
                         <RadioButton GroupName="hgWerkzeug" Margin="0,0,14,0" Content="{l:T 'Rot: weg'}" IsChecked="{Binding IsRemoveBrush}"
                                      Foreground="#E04040"
                                      ToolTip.Tip="{l:T 'Grob über etwas malen, das nicht zum Motiv gehört – das ganze Objekt verschwindet.'}" />
-                        <RadioButton GroupName="hgWerkzeug" Content="{l:T 'Grün: bleibt'}" IsChecked="{Binding IsKeepBrush}"
+                        <RadioButton GroupName="hgWerkzeug" Margin="0,0,14,0" Content="{l:T 'Grün: bleibt'}" IsChecked="{Binding IsKeepBrush}"
                                      Foreground="#2FA84F"
                                      ToolTip.Tip="{l:T 'Grob über etwas malen, das bleiben soll – es wird vor Rot geschützt, fehlende Teile werden genauer nachgerechnet.'}" />
+                        <RadioButton GroupName="hgWerkzeug" Content="{l:T 'Zauberstab'}" IsChecked="{Binding IsWand}"
+                                     ToolTip.Tip="{l:T 'Auf den Hintergrund klicken: Die Fläche ähnlicher Farbe wird ausgewählt und beim Anwenden zum Hintergrund. Einstellungen in der Gruppe „Zauberstab“.'}" />
                     </WrapPanel>
                 </Grid>
 
                 <TextBlock Classes="hint" TextWrapping="Wrap" Margin="0,0,0,4" Text="{Binding ToolHint}" />
 
-                <StackPanel IsVisible="{Binding !IsAuto}">
+                <StackPanel IsVisible="{Binding IsBrushTool}">
                     <Grid Classes="row" ColumnDefinitions="76,*,Auto">
                         <TextBlock Grid.Column="0" Classes="label" Text="{l:T 'Pinsel'}" />
                         <Slider Grid.Column="1" Minimum="6" Maximum="200" Value="{Binding BrushSize}"
                                 ToolTip.Tip="{l:T 'Größe des Pinsels auf dem Bildschirm. Zum genauen Malen mit Strg + Mausrad hineinzoomen — der Pinsel bleibt gleich groß.'}" />
                         <TextBlock Grid.Column="2" Classes="value" Text="{Binding BrushSizeLabel}" />
                     </Grid>
-                    <Grid Classes="row" ColumnDefinitions="76,*,Auto" IsVisible="{Binding !IsAuto}">
+                    <Grid Classes="row" ColumnDefinitions="76,*,Auto">
                         <TextBlock Grid.Column="0" Classes="label" Text="{l:T 'Härte'}" />
                         <Slider Grid.Column="1" Minimum="0" Maximum="100" Value="{Binding BrushHardness}"
                                 ToolTip.Tip="{l:T 'Wie weich die Striche auslaufen: 100 % harte Kante; weniger läuft radial von der Mitte des Pinsels zum Rand aus, bei 0 % schon ab der Mitte. Der Pinsel-Kreis zeigt es. Gilt für die gewählte Ebene, auch für ihre schon gemalten Striche.'}" />
@@ -157,4 +161,62 @@
             </StackPanel>
         </StackPanel>
     </HeaderedContentControl>
+
+    <!-- Zauberstab: Flächen ähnlicher Farbe auswählen (neu, hinzufügen, abziehen); Ausgewähltes wird beim Anwenden Hintergrund -->
+    <HeaderedContentControl Header="{l:T 'ZAUBERSTAB'}" Name="WandGroup">
+        <StackPanel>
+            <Grid Classes="row" ColumnDefinitions="76,*">
+                <TextBlock Grid.Column="0" Classes="label" Text="{l:T 'Auswahl'}" />
+                <WrapPanel Grid.Column="1" Orientation="Horizontal">
+                    <Button Classes="toolmode" Classes.selected="{Binding IsWandNew}" Name="WandNewButton"
+                            Command="{Binding SetWandModeCommand}" CommandParameter="{x:Static img:WandOp.New}"
+                            ToolTip.Tip="{l:T 'Neue Auswahl: Ein Klick ersetzt die bisherige Auswahl.'}">
+                        <PathIcon Width="15" Height="15" Data="M2,2 H16 V16 H2 Z" />
+                    </Button>
+                    <Button Classes="toolmode" Classes.selected="{Binding IsWandAdd}" Name="WandAddButton"
+                            Command="{Binding SetWandModeCommand}" CommandParameter="{x:Static img:WandOp.Add}"
+                            ToolTip.Tip="{l:T 'Hinzufügen: Ein Klick fügt eine weitere Farbfläche zur Auswahl hinzu (auch mit Umschalt + Klick).'}">
+                        <PathIcon Width="17" Height="17" Data="M1,1 H11 V7 H17 V17 H7 V11 H1 Z" />
+                    </Button>
+                    <Button Classes="toolmode" Classes.selected="{Binding IsWandSubtract}" Name="WandSubtractButton"
+                            Command="{Binding SetWandModeCommand}" CommandParameter="{x:Static img:WandOp.Subtract}"
+                            ToolTip.Tip="{l:T 'Abziehen: Ein Klick nimmt eine Farbfläche aus der Auswahl heraus (auch mit Alt + Klick).'}">
+                        <PathIcon Width="17" Height="17" Data="F0 M1,1 H11 V7 H7 V11 H1 Z M7,7 H17 V17 H7 Z M8.5,8.5 V15.5 H15.5 V8.5 Z" />
+                    </Button>
+                    <Button Margin="6,1,0,1" Content="{l:T 'Umkehren'}" Command="{Binding InvertWandCommand}"
+                            ToolTip.Tip="{l:T 'Ausgewähltes und nicht Ausgewähltes tauschen – zum Beispiel erst das Motiv anklicken und dann umkehren.'}" />
+                </WrapPanel>
+            </Grid>
+            <Grid Classes="row" ColumnDefinitions="76,*,Auto">
+                <TextBlock Grid.Column="0" Classes="label" Text="{l:T 'Toleranz'}" />
+                <Slider Grid.Column="1" Minimum="0" Maximum="100" Value="{Binding WandTolerance}" Name="WandToleranceSlider"
+                        ToolTip.Tip="{l:T 'Wie stark eine Farbe von der angeklickten abweichen darf: 0 nur genau dieselbe, 100 alles. Gilt auch für den letzten Klick – die Auswahl folgt dem Regler.'}" />
+                <TextBlock Grid.Column="2" Classes="value" Text="{Binding WandToleranceLabel}" />
+            </Grid>
+            <Grid Classes="row" ColumnDefinitions="76,*">
+                <TextBlock Grid.Column="0" Classes="label" Text="{l:T 'Aufnahme'}" />
+                <ComboBox Classes="tr" Grid.Column="1" HorizontalAlignment="Stretch" Name="WandSampleBox"
+                          ItemsSource="{Binding WandSamples}" SelectedItem="{Binding SelectedWandSample}"
+                          ToolTip.Tip="{l:T 'Mit welcher Farbe verglichen wird: mit dem angeklickten Pixel oder dem Mittel der Pixel um ihn herum – das Mittel ist bei Rauschen und feinen Mustern sicherer.'}" />
+            </Grid>
+            <CheckBox Content="{l:T 'Nur zusammenhängende Fläche'}" IsChecked="{Binding WandContiguous}" Name="WandContiguousBox"
+                      ToolTip.Tip="{l:T 'An: nur die Fläche, die mit dem Klick verbunden ist. Aus: jede Stelle ähnlicher Farbe im ganzen sichtbaren Bild.'}" />
+            <CheckBox Content="{l:T 'Kante glätten'}" IsChecked="{Binding WandSmooth}"
+                      ToolTip.Tip="{l:T 'Glättet die treppenartige Kante der Auswahl. Beim Anwenden wird die Kante zusätzlich am Foto verfeinert.'}" />
+            <TextBlock Classes="hint" TextWrapping="Wrap" Margin="0,4,0,0"
+                       Text="{l:T 'Klick auf eine Farbfläche wählt sie aus; Umschalt + Klick fügt hinzu, Alt + Klick zieht ab. Ausgewähltes wird mit „Hintergrund entfernen“ bzw. „unscharf machen“ zum Hintergrund – zusammen mit dem Modell oder mit „Ohne Modell“ allein.'}" />
+            <TextBlock Classes="hint" TextWrapping="Wrap" Margin="0,4,0,0" FontWeight="SemiBold" Name="WandInfoText"
+                       IsVisible="{Binding WandInfo, Converter={x:Static ObjectConverters.IsNotNull}}"
+                       Text="{Binding WandInfo}" />
+            <Grid ColumnDefinitions="*,6,*" Margin="0,6,0,0" IsVisible="{Binding HasWand}">
+                <Button Grid.Column="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                        Content="{l:T 'Letzter Klick'}" Command="{Binding UndoWandCommand}"
+                        ToolTip.Tip="{l:T 'Den letzten Klick (oder das Umkehren) zurücknehmen.'}" />
+                <Button Grid.Column="2" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                        Content="{l:T 'Auswahl aufheben'}" Command="{Binding ClearWandCommand}"
+                        ToolTip.Tip="{l:T 'Die ganze Auswahl verwerfen; das nächste Anwenden ist wieder ohne Zauberstab.'}" />
+            </Grid>
+        </StackPanel>
+    </HeaderedContentControl>
+    </StackPanel>
 </UserControl>

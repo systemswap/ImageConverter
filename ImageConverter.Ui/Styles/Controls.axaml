@@ -355,8 +355,8 @@
         <Setter Property="TextElement.Foreground" Value="{DynamicResource AccentBrush}" />
     </Style>
 
-    <!-- Ankerknöpfe der Leinwand: 3 × 3 kleine Felder, das gewählte in der Akzentfarbe -->
-    <Style Selector="Button.anchor">
+    <!-- Ankerknöpfe der Leinwand (3 × 3 kleine Felder) und Modusknöpfe des Zauberstabs: der gewählte in der Akzentfarbe -->
+    <Style Selector="Button.anchor, Button.toolmode">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderBrush" Value="{DynamicResource BorderStrongBrush}" />
         <Setter Property="BorderThickness" Value="1" />
@@ -369,9 +369,16 @@
         <Setter Property="HorizontalContentAlignment" Value="Center" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
+    <Style Selector="Button.toolmode">
+        <Setter Property="Width" Value="34" />
+        <Setter Property="Height" Value="30" />
+    </Style>
     <Style Selector="Button.anchor.selected /template/ ContentPresenter,
                      Button.anchor.selected:pointerover /template/ ContentPresenter,
-                     Button.anchor.selected:pressed /template/ ContentPresenter">
+                     Button.anchor.selected:pressed /template/ ContentPresenter,
+                     Button.toolmode.selected /template/ ContentPresenter,
+                     Button.toolmode.selected:pointerover /template/ ContentPresenter,
+                     Button.toolmode.selected:pressed /template/ ContentPresenter">
         <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
         <Setter Property="TextElement.Foreground" Value="{DynamicResource AccentBrush}" />

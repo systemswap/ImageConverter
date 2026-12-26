@@ -126,3 +126,20 @@ wartet 0,4 s, damit nicht jede getippte Ziffer eine Rechnung startet. Messung im
 Rand von 5 auf 15 mm (die Bilder rücken nur): nichts neu gerechnet. Höchstbreite 120 → 100 mm: die sechs Bilder werden neu gerechnet.
 Speicher: je Bild nur das fertige JPEG bzw. PNG (bei 300 ppi und 10 × 15 cm etwa 1–2 MB); Bilder, die die Anordnung nicht mehr
 braucht, werden verworfen, beim Schließen alle.
+
+## Zauberstab (0.12.43 beta, 26.12.2026)
+
+Gerechnet wird auf dem verkleinerten Bereich der Hintergrund-Maske (lange Kante ≤ 2048), nicht auf dem ganzen Bild: Die Auswahl
+muss genau zur Maske passen, und die Kante kommt beim Anwenden ohnehin vom Foto in voller Auflösung. Der Bereich wird beim ersten
+Klick einmal verkleinert und nach Oklab umgerechnet; `WandSelector` behält das Ergebnis vor dem letzten Schritt, so dass ein neuer
+Klick oder ein bewegter Regler nur diesen Schritt rechnet. Bewegungen des Reglers während einer Rechnung werden zu einer Rechnung
+mit dem neuesten Stand zusammengefasst. Messung im Prüfprogramm (Desktop, 32 Threads, 6000 × 4000 mit Rauschen, bis die Vorschau
+die Auswahl zeigt):
+
+| | Zeit |
+|---|---|
+| erster Klick (verkleinern, Oklab, Auswahl, Anzeige) | 0,68 s |
+| zweiter Klick | 0,27 s |
+| Toleranz geändert | 0,21 s |
+| Umschalt + Klick (hinzufügen) | 0,17 s |
+| Anwenden ohne Modell (Kanten am Foto, 24 MP) | 1,8 s |

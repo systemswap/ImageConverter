@@ -244,6 +244,25 @@ internal sealed class ProjectStep
     public int[]? Region { get; init; }
     public BackgroundMode Mode { get; init; }
     public double Blur { get; init; }
+
+    /// <summary>Gets the magic-wand steps of a background step (what they select is background); null for none.</summary>
+    public List<ProjectWandStep>? Wand { get; init; }
+
+    /// <summary>Gets whether the magic wand smoothed the edges of its selection.</summary>
+    public bool WandSmooth { get; init; } = true;
+}
+
+/// <summary>A magic-wand step: a click with its settings, or "invert" (see <see cref="WandStep"/>).</summary>
+internal sealed class ProjectWandStep
+{
+    public WandOp Op { get; init; }
+
+    /// <summary>Gets the click position in pixels of the image (before geometry).</summary>
+    public double X { get; init; }
+    public double Y { get; init; }
+    public double Tolerance { get; init; } = MagicWand.DefaultTolerance;
+    public bool Contiguous { get; init; } = true;
+    public int Sample { get; init; } = 1;
 }
 
 /// <summary>Strength, skin, folds and grain of an AI step (see <see cref="AiBlend"/>).</summary>

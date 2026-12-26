@@ -132,6 +132,8 @@ Hintergrund speichern (rechts, hier auf Schachbrett).
 - **Entfernen:** mit dem Pinsel über das Störende malen. Zwei Modelle stehen bereit – eines gründlich, eines schnell.
 - **Hintergrund:** Motiv automatisch freistellen, mit Pinsel nacharbeiten (rot = weg, grün = bleibt), Hintergrund durchsichtig oder
   unscharf wie beim Porträt mit offener Blende. Drei Modelle für Menschen, Produkte und feine Haare.
+- **Zauberstab:** Flächen ähnlicher Farbe per Klick auswählen, weitere hinzufügen oder abziehen, mit Toleranz und „nur
+  zusammenhängend“ – zusammen mit dem Modell oder ganz ohne, etwa für Produktfotos vor Weiß.
 
 ## Vergrößern und Gesichter retten
 

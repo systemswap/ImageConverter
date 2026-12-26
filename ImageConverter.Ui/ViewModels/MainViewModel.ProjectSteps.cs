@@ -285,6 +285,10 @@ public partial class MainViewModel
         {
             Kind = s.Kind, Model = b.ModelId, Label = s.Label, Detail = s.Detail, Strokes = b.Strokes.Select(ToProject).ToList(),
             Region = [b.Region.X, b.Region.Y, b.Region.Width, b.Region.Height], Mode = b.Mode, Blur = b.Blur,
+            Wand = b.Wand is { Count: > 0 } wand
+                ? wand.Select(w => new ProjectWandStep { Op = w.Op, X = w.X, Y = w.Y, Tolerance = w.Tolerance, Contiguous = w.Contiguous, Sample = w.Sample }).ToList()
+                : null,
+            WandSmooth = b.WandSmooth,
         },
         _ => throw new ArgumentException(s.Spec.GetType().Name, nameof(s)),
     };
@@ -318,6 +322,9 @@ public partial class MainViewModel
     /// <summary>Largest number of strokes per step and points per stroke read from a project file.</summary>
     private const int MaxStrokes = 100_000, MaxStrokePoints = 1_000_000;
 
+    /// <summary>Largest number of magic-wand steps per background step read from a project file.</summary>
+    private const int MaxWandSteps = 10_000;
+
     /// <summary>A step from the project file.</summary>
     /// <exception cref="ProjectFileException">Unknown kind, values missing or not finite.</exception>
     internal static SavedStep FromProject(ProjectStep p)
@@ -342,12 +349,23 @@ public partial class MainViewModel
                 break;
             case ImageStepKind.Background:
                 if (p.Region is not [var x, var y, var w, var h] || w <= 0 || h <= 0 || !Enum.IsDefined(p.Mode)) throw Damaged();
-                spec = new BackgroundStepSpec(p.Model, new SourceRect(x, y, w, h), Strokes(p.Strokes), p.Mode, Math.Clamp(V(p.Blur), 0, 1));
+                spec = new BackgroundStepSpec(p.Model, new SourceRect(x, y, w, h), Strokes(p.Strokes), p.Mode, Math.Clamp(V(p.Blur), 0, 1),
+                    Wand(p.Wand), p.WandSmooth);
                 break;
             default:
                 throw Damaged();
         }
         return new SavedStep(p.Kind, string.IsNullOrWhiteSpace(p.Label) ? p.Kind.ToString() : p.Label, p.Detail, p.SkinDetail, spec);
+
+        static List<WandStep>? Wand(List<ProjectWandStep>? steps)
+        {
+            if (steps is null or { Count: 0 }) return null;
+            if (steps.Count > MaxWandSteps) throw Damaged();
+            return steps.Select(s => Enum.IsDefined(s.Op)
+                    ? new WandStep(s.Op, V(s.X), V(s.Y), Math.Clamp(V(s.Tolerance), 0, 100), s.Contiguous, s.Sample is 1 or 3 or 5 ? s.Sample : 1)
+                    : throw Damaged())
+                .ToList();
+        }
 
         static List<BrushStroke> Strokes(List<ProjectStroke>? strokes)
         {

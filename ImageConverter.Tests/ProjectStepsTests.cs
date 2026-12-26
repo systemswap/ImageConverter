@@ -1,3 +1,4 @@
+using ImageConverter.Ai;
 using ImageConverter.Core.Ai;
 using ImageConverter.Core.Ai.Upscale;
 using ImageConverter.Core.Imaging;
@@ -72,6 +73,27 @@ public class ProjectStepsTests
         Assert.Equal(2, b.Strokes.Count);
         AssertSameStroke(expected.Strokes[1], b.Strokes[1]);
         Assert.Equal(("Hintergrund unscharf", "BiRefNet · 40 %"), (read[1].Label, read[1].Detail));
+        Assert.Null(b.Wand);
+    }
+
+    [Fact]
+    public void MagicWand_SurvivesSavingAndReading_WithAndWithoutModel()
+    {
+        WandStep[] wand = [new(WandOp.New, 12.5, 40.25, 30, true, 3), new(WandOp.Add, 500, 7, 12, false, 1), WandStep.Inverted, new(WandOp.Subtract, 3, 4, 100, true, 5)];
+        var only = new SavedStep(ImageStepKind.Background, "Hintergrund entfernt", "Zauberstab", null,
+            new BackgroundStepSpec(BackgroundViewModel.WandOnlyId, new SourceRect(0, 0, 640, 480), [], BackgroundMode.Transparent, 0.5, wand, WandSmooth: false));
+        var withModel = new SavedStep(ImageStepKind.Background, "Hintergrund unscharf", "BiRefNet + Zauberstab", null,
+            new BackgroundStepSpec("birefnet-lite", new SourceRect(0, 0, 640, 480), [Stroke], BackgroundMode.Blur, 0.3, wand[..1]));
+
+        var read = RoundTrip([only, withModel]).Images[0].Steps!.Select(MainViewModel.FromProject).ToList();
+
+        var a = Assert.IsType<BackgroundStepSpec>(read[0].Spec);
+        Assert.Equal(BackgroundViewModel.WandOnlyId, a.ModelId);
+        Assert.Equal(wand, a.Wand);
+        Assert.False(a.WandSmooth);
+        var b = Assert.IsType<BackgroundStepSpec>(read[1].Spec);
+        Assert.Equal(wand[..1], b.Wand);
+        Assert.True(b.WandSmooth);
     }
 
     [Fact]

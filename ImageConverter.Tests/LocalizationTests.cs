@@ -1,6 +1,7 @@
 using System.Net;
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
+using ImageConverter.Ai;
 using ImageConverter.Core.Ai;
 using ImageConverter.Core.Localization;
 using ImageConverter.Core.Printing;
@@ -69,6 +70,10 @@ public sealed partial class LocalizationTests : IDisposable
         texts.UnionWith(vm.Tints);
         texts.UnionWith(MainViewModel.CanvasRatioLabels);
         texts.UnionWith(MainViewModel.CanvasFillLabels);
+        texts.UnionWith(BackgroundViewModel.WandSampleLabels);
+        texts.Add(BackgroundViewModel.WandOnly.Name);
+        texts.Add(BackgroundViewModel.WandOnly.Purpose);
+        texts.Add(BackgroundViewModel.WandOnly.Description);
         texts.UnionWith(vm.Ai.OrderOptions);
         foreach (var g in vm.Ai.ModelGroups) { texts.Add(g.Title); texts.Add(g.Hint); }
         texts.UnionWith(PrintDialogViewModel.OrientationLabels);

@@ -107,8 +107,7 @@ public static class BackgroundRemover
     /// <returns>The mask at working resolution.</returns>
     public static BackgroundMask Detect(MagickImage image, SourceRect region, ISegmentModel model, CancellationToken ct)
     {
-        var s = Math.Min(1.0, WorkEdge / (double)Math.Max(region.Width, region.Height));
-        int w = Math.Max(1, (int)Math.Round(region.Width * s)), h = Math.Max(1, (int)Math.Round(region.Height * s));
+        var (w, h) = WorkSize(region);
         var guide = RegionRgb(image, region, w, h, interleaved: true);
         var input = RegionRgb(image, region, model.Size, model.Size, interleaved: false);
         ct.ThrowIfCancellationRequested();
@@ -149,6 +148,66 @@ public static class BackgroundRemover
     /// <returns>The mask with the guide of <paramref name="image"/>.</returns>
     public static BackgroundMask Rebase(BackgroundMask mask, MagickImage image) =>
         mask with { Guide = RegionRgb(image, mask.Region, mask.Width, mask.Height, interleaved: true) };
+
+    /// <summary>Size of the working grid of a region: its long edge at most <see cref="WorkEdge"/>.</summary>
+    /// <param name="region">Region of the pixel image.</param>
+    /// <returns>Width and height of mask and guide.</returns>
+    public static (int Width, int Height) WorkSize(SourceRect region)
+    {
+        var s = Math.Min(1.0, WorkEdge / (double)Math.Max(region.Width, region.Height));
+        return (Math.Max(1, (int)Math.Round(region.Width * s)), Math.Max(1, (int)Math.Round(region.Height * s)));
+    }
+
+    /// <summary>
+    /// A mask without a model: everything in the region is subject. The magic wand then says alone what is background
+    /// (<see cref="WithoutSelection"/>); edges and colours are refined from the photo as after a model.
+    /// </summary>
+    /// <param name="image">Pixel image; not modified.</param>
+    /// <param name="region">Region of <paramref name="image"/> (the displayed crop).</param>
+    /// <returns>The mask at working resolution with its guide.</returns>
+    public static BackgroundMask Plain(MagickImage image, SourceRect region)
+    {
+        var (w, h) = WorkSize(region);
+        return new BackgroundMask(region, w, h, Enumerable.Repeat(1f, w * h).ToArray(), Guide(image, region));
+    }
+
+    /// <summary>
+    /// The region at working resolution as the magic wand and the mask see it (the guide of <see cref="Detect"/> and
+    /// <see cref="Plain"/>): a selection computed on it fits every mask of the region.
+    /// </summary>
+    /// <param name="image">Pixel image; not modified.</param>
+    /// <param name="region">Region of <paramref name="image"/>.</param>
+    /// <returns>Interleaved R, G, B, sRGB 0 … 1, <see cref="WorkSize"/> pixels.</returns>
+    public static float[] Guide(MagickImage image, SourceRect region)
+    {
+        var (w, h) = WorkSize(region);
+        return RegionRgb(image, region, w, h, interleaved: true);
+    }
+
+    /// <summary>Converts a position of the pixel image to the pixel of the working grid of a region it falls into.</summary>
+    /// <param name="region">Region of the pixel image.</param>
+    /// <param name="x">Position in the pixel image.</param>
+    /// <param name="y">Position in the pixel image.</param>
+    /// <returns>Column and row; outside the grid when the position lies outside the region.</returns>
+    public static (int X, int Y) ToWorkGrid(SourceRect region, double x, double y)
+    {
+        var (w, _) = WorkSize(region);
+        var scale = w / (double)region.Width;
+        return ((int)Math.Floor((x - region.X) * scale), (int)Math.Floor((y - region.Y) * scale));
+    }
+
+    /// <summary>Takes a selection (magic wand) out of the subject: selected means background.</summary>
+    /// <param name="mask">Mask from <see cref="Detect"/> or <see cref="Plain"/>.</param>
+    /// <param name="selected">0 … 1 per pixel of the mask (1 = background).</param>
+    /// <returns>The mask with alpha × (1 − selected).</returns>
+    /// <exception cref="ArgumentException">The selection has another size than the mask.</exception>
+    public static BackgroundMask WithoutSelection(BackgroundMask mask, float[] selected)
+    {
+        if (selected.Length != mask.Alpha.Length) throw new ArgumentException($"{selected.Length} ≠ {mask.Alpha.Length}", nameof(selected));
+        var alpha = new float[mask.Alpha.Length];
+        for (var i = 0; i < alpha.Length; i++) alpha[i] = mask.Alpha[i] * (1 - Math.Clamp(selected[i], 0, 1));
+        return mask with { Alpha = alpha };
+    }
 
     /// <summary>
     /// Applies the brush strokes to the detected mask: red removes the objects it touches, green keeps them and adds what a

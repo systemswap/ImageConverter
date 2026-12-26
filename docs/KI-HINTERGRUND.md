@@ -1,7 +1,8 @@
 # Hintergrund entfernen
 
-Stand 29.10.2026 (0.6.35 beta). Eigene Rubrik „Hintergrund“ in der Leiste links. Das Modell stellt das Motiv frei; der
-Hintergrund wird **transparent** oder **unscharf** (Porträt-Effekt, Regler „Stärke“). Ein Bildschritt im Pixelbild wie
+Stand 26.12.2026 (0.12.43 beta). Eigene Rubrik „Hintergrund“ in der Leiste links. Das Modell stellt das Motiv frei, der
+Zauberstab wählt Flächen ähnlicher Farbe als Hintergrund aus (mit oder ohne Modell); der Hintergrund wird **transparent** oder
+**unscharf** (Porträt-Effekt, Regler „Stärke“). Ein Bildschritt im Pixelbild wie
 „Entfernt“: Zeile „Hintergrund entfernt“ / „Hintergrund unscharf“ in „Bearbeitungen“, Rückgängig mit Strg+Z, vor
 Geometrie, Größe/Upscaling und allen Filtern.
 
@@ -40,6 +41,50 @@ Geometrie, Größe/Upscaling und allen Filtern.
 - Modelle: Einstellungen › KI › Hintergrund.
 - BiRefNet general: rechnet die Grafikkarte (DirectML), nimmt die App den „Zusatz für die Grafikkarte“ (fp16), wenn er
   geladen ist; sonst die volle Datei auf der CPU.
+
+## Zauberstab
+
+Eigene Gruppe „Zauberstab“ unter „Hintergrund“: Ein Klick wählt eine Fläche ähnlicher Farbe aus; was ausgewählt ist, wird mit
+„Hintergrund entfernen“ bzw. „unscharf machen“ zum Hintergrund. Die Gruppe wählt nur aus, gerechnet wird mit dem Knopf der Rubrik.
+
+- **Maus:** „Zauberstab“ in der Zeile „Maus“ oder einer der drei Modusknöpfe macht die Maus zum Zauberstab.
+- **Neu / Hinzufügen / Abziehen** (Symbolknöpfe): was ein Klick tut. Umschalt + Klick fügt immer hinzu, Alt + Klick zieht immer
+  ab (Strg + Ziehen bleibt das Verschieben der Ansicht). **Umkehren** tauscht Ausgewähltes und nicht Ausgewähltes – etwa erst das
+  Motiv anklicken, dann umkehren. **Letzter Klick** nimmt den letzten Schritt zurück, **Auswahl aufheben** alles.
+- **Toleranz** 0–100: Abstand im Oklab-Farbraum, quadratisch (Grenze = (Toleranz / 100)²): 14 ≈ 0,02, der kleinste sichtbare
+  Unterschied; 30 (voreingestellt) ≈ 0,09; 100 = 1, Schwarz gegen Weiß, also alles. Quadratisch, damit sich kleine Toleranzen
+  fein einstellen lassen. Oklab, weil er gleichmäßig wahrgenommen wird: Eine Toleranz wählt im Dunkeln etwa so viel aus wie im
+  Hellen und bei Grau so viel wie bei kräftigen Farben – Abstände je RGB-Kanal nehmen in den Schatten viel mehr, als man sieht.
+  **Der Regler ändert auch den letzten Klick**: Die Auswahl folgt ihm, statt dass man neu klicken muss (ebenso „Aufnahme“ und
+  „Nur zusammenhängende Fläche“). Nach „Letzter Klick“ springen die Einstellungen auf den Klick, der nun der letzte ist.
+- **Aufnahme:** verglichen wird mit dem angeklickten Pixel oder dem Mittel aus 3 × 3 bzw. 5 × 5 Pixeln um ihn (bei Rauschen und
+  feinen Mustern sicherer). Jeder Pixel wird mit dieser Farbe verglichen, nicht mit seinen Nachbarn – sonst kröche die Auswahl
+  über langsame Verläufe ins ganze Bild. Der angeklickte Pixel gehört immer dazu.
+- **Nur zusammenhängende Fläche** (voreingestellt): von der Klickstelle über die vier Nachbarn gefüllt; aus: jede Stelle
+  ähnlicher Farbe im sichtbaren Bild.
+- **Kante glätten** (voreingestellt): Pixel an der Kante bekommen den Anteil ausgewählter Pixel in ihrem 3 × 3-Feld (die Fläche
+  bleibt gleich). Beim Anwenden verfeinert der Guided Filter die Kante zusätzlich am Foto, wie nach einem Modell.
+- **Vorschau:** die Auswahl blau getönt (45 %), die Kante gestrichelt hell/dunkel, darunter „Ausgewählt: … % des sichtbaren
+  Bildes“. Nach dem Anwenden ausgeblendet, bis ein Klick oder eine Einstellung sie ändert.
+- **Mit Modell:** die Auswahl wird zusätzlich zur Erkennung Hintergrund (Alpha × (1 − Auswahl)); danach wirken Rot und Grün wie
+  sonst (Grün behält auch Ausgewähltes). In „Bearbeitungen“: „BiRefNet lite + Zauberstab“.
+- **Ohne Modell** (letzter Eintrag der Modellliste, ohne installiertes Modell der einzige): alles ist Motiv, nur die Auswahl ist
+  Hintergrund – schnell und genau bei einfarbigem Hintergrund, etwa Produktfotos vor Weiß. Rot entfernt dann ganze nicht
+  ausgewählte Flächen, die der Strich berührt. Ohne Auswahl rechnet „Anwenden“ nicht und sagt, dass erst geklickt werden muss.
+- **Gerechnet** wird auf demselben verkleinerten Bereich wie die Maske des Modells (`BackgroundRemover.Guide`, lange Kante
+  ≤ 2048): Die Vorschau zeigt genau, was „Anwenden“ entfernt, und das Anwenden nimmt die Auswahl der Vorschau. Die Klicks
+  liegen im Pixelbild (vor der Geometrie): Sie bleiben beim Drehen, Spiegeln und Zuschneiden gültig; ein Klick außerhalb des
+  sichtbaren Bereichs wählt nichts. `WandSelector` rechnet auf dem vorigen Ergebnis weiter, ein neuer Klick oder ein bewegter
+  Regler kostet nur diesen einen Schritt.
+- **Projektdatei:** die Schritte (`wand`: Art, Stelle, Toleranz, zusammenhängend, Aufnahme) und `wandSmooth` im
+  Hintergrund-Schritt; ohne Modell steht `wand-only` als Modell. Beim Laden wird die Auswahl aus den Klicks neu gerechnet
+  (pixelgleich).
+- Tempo (Desktop, 32 Threads, 24 MP mit Rauschen): erster Klick 0,7 s (Bereich verkleinern, Oklab), jeder weitere Klick und jede
+  Reglerbewegung 0,2–0,3 s; Anwenden ohne Modell 1,8 s.
+- Code: `MagicWand`, `WandSelector`, `WandStep` (`Core/Imaging/MagicWand.cs`); `BackgroundRemover.Plain`, `WithoutSelection`,
+  `ToWorkGrid`; `BackgroundViewModel.Wand.cs`; `CropView.WandActive`, `Overlay`. Tests: `MagicWandTests`,
+  `ProjectStepsTests.MagicWand_SurvivesSavingAndReading_WithAndWithoutModel`; Prüfprogramm im unsichtbaren Fenster (Klicks mit
+  Umschalt/Alt, Regler, Umkehren, Spiegeln, Anwenden ohne/mit Modell, Export, Projektdatei).
 
 ## Modelle
 

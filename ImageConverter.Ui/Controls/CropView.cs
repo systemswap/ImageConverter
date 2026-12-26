@@ -244,6 +244,39 @@ public sealed class CropView : Control
     private List<Point>? _brushPoints;   // stroke currently being painted (image pixels)
     private Point? _brushHover;          // pointer position on screen while the brush is active
 
+    /// <summary>Magic wand: a click in the image reports its position and keys (<see cref="WandCommand"/>).</summary>
+    public static readonly StyledProperty<bool> WandActiveProperty =
+        AvaloniaProperty.Register<CropView, bool>(nameof(WandActive));
+
+    public bool WandActive
+    {
+        get => GetValue(WandActiveProperty);
+        set => SetValue(WandActiveProperty, value);
+    }
+
+    /// <summary>Receives a <see cref="WandPick"/> for every click while <see cref="WandActive"/>.</summary>
+    public static readonly StyledProperty<ICommand?> WandCommandProperty =
+        AvaloniaProperty.Register<CropView, ICommand?>(nameof(WandCommand));
+
+    public ICommand? WandCommand
+    {
+        get => GetValue(WandCommandProperty);
+        set => SetValue(WandCommandProperty, value);
+    }
+
+    /// <summary>
+    /// Picture drawn over the whole displayed image (the magic-wand selection, tinted with its edge); null for none. Any
+    /// resolution: it is stretched to the image like <see cref="Source"/>.
+    /// </summary>
+    public static readonly StyledProperty<Bitmap?> OverlayProperty =
+        AvaloniaProperty.Register<CropView, Bitmap?>(nameof(Overlay));
+
+    public Bitmap? Overlay
+    {
+        get => GetValue(OverlayProperty);
+        set => SetValue(OverlayProperty, value);
+    }
+
     /// <summary>Aspect ratio width/height; 0 = free.</summary>
     public static readonly StyledProperty<double> AspectRatioProperty =
         AvaloniaProperty.Register<CropView, double>(nameof(AspectRatio));
@@ -533,7 +566,7 @@ public sealed class CropView : Control
             CompareSourceProperty, BeforeLabelProperty, AfterLabelProperty, RotationAngleProperty, QuadProperty,
             PickActiveProperty, PickMarkersProperty, BrushActiveProperty, BrushStrokesProperty, BrushDimProperty, BrushSizeProperty,
             BrushKeepProperty, BrushHardnessProperty, BrushStrengthProperty, WarpLinesProperty, RedrawTokenProperty,
-            CanvasAreaProperty, CanvasColorProperty);
+            CanvasAreaProperty, CanvasColorProperty, OverlayProperty, WandActiveProperty);
         FocusableProperty.OverrideDefaultValue<CropView>(true);
         ClipToBoundsProperty.OverrideDefaultValue<CropView>(true);
     }
@@ -596,6 +629,7 @@ public sealed class CropView : Control
             Selection = IsRotated ? ShrinkIntoRotated(ReshapeAroundCenter(sel, AspectRatio)) : Round(ReshapeAroundCenter(sel, AspectRatio));
 
         if (change.Property == PickActiveProperty && !PickActive) _pickHover = null;
+        if (change.Property == WandActiveProperty && !WandActive && _mode == DragMode.None) Cursor = Cursor.Default;
         if (change.Property == BrushActiveProperty && !BrushActive)
         {
             _brushHover = null;
@@ -1027,6 +1061,19 @@ public sealed class CropView : Control
             return;
         }
 
+        // Magic wand: Shift adds, Alt takes away, otherwise the mode chosen in the tab
+        if (WandActive && !IsRotated)
+        {
+            if (OnImage(p) && WandCommand is { } wand)
+            {
+                var at = ToImage(p);
+                var pick = new WandPick(at.X, at.Y, e.KeyModifiers.HasFlag(KeyModifiers.Shift), e.KeyModifiers.HasFlag(KeyModifiers.Alt));
+                if (wand.CanExecute(pick)) wand.Execute(pick);
+            }
+            e.Handled = true;
+            return;
+        }
+
         // Eyedropper: sample instead of drawing a frame
         if (PickActive)
         {
@@ -1143,7 +1190,7 @@ public sealed class CropView : Control
         switch (_mode)
         {
             case DragMode.None:
-                if ((BrushActive && !IsRotated || PickActive) && OnSplitLine(p))
+                if ((BrushActive && !IsRotated || PickActive || WandActive && !IsRotated) && OnSplitLine(p))
                 {
                     // over the divider: drag instead of paint/sample, no brush circle
                     _brushHover = null;
@@ -1157,6 +1204,11 @@ public sealed class CropView : Control
                     _brushHover = OnImage(p) ? p : null;
                     Cursor = _brushHover is null ? Cursor.Default : CursorCross;
                     InvalidateVisual();
+                    return;
+                }
+                if (WandActive && !IsRotated)
+                {
+                    Cursor = OnImage(p) ? CursorCross : Cursor.Default;
                     return;
                 }
                 if (PickActive)
@@ -2458,6 +2510,10 @@ public sealed class CropView : Control
 
             context.DrawRectangle(null, ImageEdgePen, _imageRect);
         }
+
+        // Magic-wand selection over the image (it belongs to the upright image)
+        if (!rotated && Source is not null && Overlay is { } overlay)
+            DrawBitmap(context, overlay);
 
         if (canvasRect is { } canvasEdge)
         {

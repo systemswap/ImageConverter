@@ -1373,6 +1373,9 @@
                                     BrushHardness="{Binding ActiveBrush.StrokeHardness}"
                                     BrushStrength="{Binding ActiveBrush.StrokeStrength}"
                                     BrushCommand="{Binding ActiveBrush.AddStrokeCommand}"
+                                    WandActive="{Binding Background.IsWanding}"
+                                    WandCommand="{Binding Background.WandClickCommand}"
+                                    Overlay="{Binding Background.WandOverlay}"
                                     CropCommand="{Binding CropToSelectionCommand}"
                                     GestureCompletedCommand="{Binding CommitSettingsStepCommand}"
                                     SelectionEnabled="{Binding SelectionActive}" />

@@ -3280,3 +3280,20 @@ Test oder Nachweis.
   `PrintLayoutTests.Centre_…` (schmales unter breitem, flaches neben hohem, verschachtelt, aus/ohne Lücke, Lücke unter dem
   Bildabstand), `…SeveralPerPage_StayAtTheTopLeft_TheCentringIsRelative`, die Zufallstests (Rand, Abstand, gerade Schnitte mit
   eingeschaltetem Zentrieren), `GarlandLayoutTests.Rows_CentredRelativeToEachOther_…`, `…Columns_CentringFollowsTheDirection`.
+
+## 135. Oberfläche: Symbole der Zauberstab-Knöpfe unsichtbar (`Path` mit Farbe vom `ContentPresenter`)
+
+- **Entdeckt:** 26.12.2026 beim Bau des Zauberstabs (0.12.43-beta), vor der ersten Veröffentlichung, auf der Aufnahme des
+  Prüfprogramms: die drei Modusknöpfe waren leer. **Behoben:** im selben Stand, vor dem Commit.
+- **Was:** Die Symbole (Neu, Hinzufügen, Abziehen) waren als `Path` mit `Fill="{Binding $parent[ContentPresenter].Foreground}"`
+  gezeichnet – damit sie beim gewählten Knopf die Akzentfarbe annehmen, die der Stil auf den `ContentPresenter` setzt. Die
+  Bindung lieferte nichts, der Pfad blieb ohne Füllung.
+- **Warum:** Die Farbe des gewählten Zustands setzt der Stil als `TextElement.Foreground` im Template; ein `Path` erbt diese
+  Eigenschaft nicht, und die Bindung an den Vorfahren griff hier nicht.
+- **Lösung:** `PathIcon` statt `Path`: Es hat `Foreground` als geerbte Eigenschaft und nimmt die Farbe des Knopfs – auch die
+  Akzentfarbe des gewählten – von selbst an. Verworfen: feste Farbe (`DynamicResource`) – dann zeigte der gewählte Knopf keine
+  Akzentfarbe.
+- **Nicht tun:** Symbole in Knöpfen als `Path` mit Bindung an `$parent[ContentPresenter].Foreground` färben; ohne Aufnahme des
+  echten Fensters annehmen, dass ein Symbol sichtbar ist.
+- **Wo im Code:** `BackgroundPanel.axaml` (Gruppe „ZAUBERSTAB“), Stil `Button.toolmode` in `Styles/Controls.axaml`. **Test:**
+  Prüfprogramm im unsichtbaren Fenster, Aufnahme `zauberstab-gespiegelt.png` (Symbole sichtbar, gewählter Knopf in Akzentfarbe).
