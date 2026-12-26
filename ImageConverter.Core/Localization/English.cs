@@ -57,6 +57,10 @@ public static class English
         ["Bilder"] = "Images",
         ["Zielordner für den Export"] = "Destination folder for export",
         ["Kein Dateimanager gefunden. Der Ordner ist: {0}"] = "No file manager found. The folder is: {0}",
+        ["Ordner danach öffnen"] = "Open folder afterwards",
+        ["Nach dem Export öffnet sich der Zielordner, die neuen Dateien sind markiert."] = "After the export the destination folder opens with the new files selected.",
+        ["ANGEZEIGTES BILD"] = "DISPLAYED IMAGE",
+        ["WEITERE BILDER"] = "OTHER IMAGES",
 
         // ------------------------------------------------------------ Thumbnail strip
         ["Leiste aufklappen: zeigt, was in jeder Rubrik steckt"] = "Expand the bar: shows what each section contains",

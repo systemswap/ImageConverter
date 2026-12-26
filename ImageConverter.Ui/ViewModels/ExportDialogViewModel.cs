@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
@@ -33,7 +34,8 @@ public partial class ExportItem(string path) : ObservableObject
 /// <summary>
 /// Export of several images: a list with check boxes, thumbnail, resolution and destination.
 /// Each image is exported with its own settings (per-image mode) or with the shared settings
-/// converted to fit that image.
+/// converted to fit that image. The image shown in the main window has its own section above the
+/// list, so that it need not be searched for, and is exported first.
 /// </summary>
 public partial class ExportDialogViewModel : ViewModelBase
 {
@@ -50,7 +52,10 @@ public partial class ExportDialogViewModel : ViewModelBase
     public ExportDialogViewModel(MainViewModel main)
     {
         _main = main;
-        Items = new ObservableCollection<ExportItem>(main.OpenFiles.Select(p => new ExportItem(p) { Include = main.PreselectForExport(p) }));
+        var all = main.OpenFiles.Select(p => new ExportItem(p) { Include = main.PreselectForExport(p) }).ToList();
+        CurrentItem = all.FirstOrDefault(i => i.Path == main.CurrentImagePath);
+        OtherItems = all.Where(i => i != CurrentItem).ToList();
+        Items = new ObservableCollection<ExportItem>(CurrentItem is null ? OtherItems : [CurrentItem, .. OtherItems]);
         foreach (var item in Items)
             item.PropertyChanged += (_, e) =>
             {
@@ -59,7 +64,30 @@ public partial class ExportDialogViewModel : ViewModelBase
         Destination = main.OutputFolderDisplay;
     }
 
+    /// <summary>All rows, the displayed image first; the order of loading and exporting.</summary>
     public ObservableCollection<ExportItem> Items { get; }
+
+    /// <summary>The image shown in the main window, or null if none of the list is shown.</summary>
+    public ExportItem? CurrentItem { get; }
+
+    /// <summary>All other images, in the order of the main window.</summary>
+    public IReadOnlyList<ExportItem> OtherItems { get; }
+
+    public bool HasCurrentItem => CurrentItem is not null;
+    public bool HasOtherItems => OtherItems.Count > 0;
+
+    /// <summary>After the export the file manager shows the saved files (the setting of the main window).</summary>
+    public bool OpenFolderAfterExport
+    {
+        get => _main.OpenFolderAfterExport;
+        set
+        {
+            if (_main.OpenFolderAfterExport == value) return;
+            _main.OpenFolderAfterExport = value;
+            OnPropertyChanged();
+        }
+    }
+
     public string Destination { get; }
     public string ModeHint => _main.ApplyToAll
         ? Tr.T("Gleiche Einstellungen für alle — Größe passend zu jedem Bild umgerechnet.")
@@ -156,6 +184,7 @@ public partial class ExportDialogViewModel : ViewModelBase
         var ok = 0;
         long total = 0;
         string? lastFolder = null;
+        var saved = new List<string>();
 
         for (var n = 0; n < selected.Count; n++)
         {
@@ -180,6 +209,7 @@ public partial class ExportDialogViewModel : ViewModelBase
                 item.Details = Path.GetFileName(path);   // actual name, possibly with a " (2)" suffix
                 item.Done = true;
                 lastFolder = Path.GetDirectoryName(path);
+                saved.Add(path);
                 total += bytes;
                 ok++;
             }
@@ -209,6 +239,7 @@ public partial class ExportDialogViewModel : ViewModelBase
 
         IsExporting = false;
         IsDone = true;
+        await _main.RevealExportedAsync(saved);
     }
 
     /// <summary>Stops the export after the current image; a running upscaling is cancelled immediately.</summary>

@@ -130,28 +130,32 @@
 
                 <TextBlock Grid.Column="2" Classes="label" Margin="0,0,8,8" VerticalAlignment="Bottom" Text="{l:T 'Ziel'}" />
 
-                <!-- Zielordner: Klick wählt einen Ordner, ✕ setzt auf „neben dem Original" zurück -->
-                <Border Grid.Column="3" VerticalAlignment="Bottom"
-                        Background="{DynamicResource SurfaceAltBrush}"
-                        BorderBrush="{DynamicResource BorderBrush2}"
-                        BorderThickness="1"
-                        CornerRadius="{DynamicResource RadiusControl}"
-                        Margin="0,0,10,0">
-                    <StackPanel Orientation="Horizontal">
-                        <Button Classes="tool" Click="OnChooseOutputFolderClick" Padding="10,0"
-                                ToolTip.Tip="{l:T 'Zielordner wählen. Ohne Auswahl landet das Ergebnis im Unterordner „konvertiert“ neben dem Original.'}">
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <TextBlock Text="{Binding OutputFolderDisplay}" FontSize="12" MaxWidth="320"
-                                           TextTrimming="CharacterEllipsis" />
-                                <TextBlock Classes="label" Text="…" />
-                            </StackPanel>
-                        </Button>
-                        <Button Classes="tool" Content="✕" Padding="8,0"
-                                IsVisible="{Binding HasCustomOutputFolder}"
-                                Command="{Binding ResetOutputFolderCommand}"
-                                ToolTip.Tip="{l:T 'Zurück zu: neben dem Original › konvertiert'}" />
-                    </StackPanel>
-                </Border>
+                <!-- Zielordner: Klick wählt einen Ordner, ✕ setzt auf „neben dem Original" zurück; darüber, auf der
+                     Höhe von „Spenden“, der Haken fürs Öffnen des Ordners nach dem Export -->
+                <StackPanel Grid.Column="3" VerticalAlignment="Bottom" Margin="0,0,10,0">
+                    <CheckBox Name="OpenFolderAfterExportBox" Height="22" MinHeight="22" Margin="0,0,0,6" Padding="6,0,0,0"
+                              FontSize="12" Content="{l:T 'Ordner danach öffnen'}" IsChecked="{Binding OpenFolderAfterExport}"
+                              ToolTip.Tip="{l:T 'Nach dem Export öffnet sich der Zielordner, die neuen Dateien sind markiert.'}" />
+                    <Border Background="{DynamicResource SurfaceAltBrush}"
+                            BorderBrush="{DynamicResource BorderBrush2}"
+                            BorderThickness="1"
+                            CornerRadius="{DynamicResource RadiusControl}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Classes="tool" Click="OnChooseOutputFolderClick" Padding="10,0"
+                                    ToolTip.Tip="{l:T 'Zielordner wählen. Ohne Auswahl landet das Ergebnis im Unterordner „konvertiert“ neben dem Original.'}">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <TextBlock Text="{Binding OutputFolderDisplay}" FontSize="12" MaxWidth="320"
+                                               TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Classes="label" Text="…" />
+                                </StackPanel>
+                            </Button>
+                            <Button Classes="tool" Content="✕" Padding="8,0"
+                                    IsVisible="{Binding HasCustomOutputFolder}"
+                                    Command="{Binding ResetOutputFolderCommand}"
+                                    ToolTip.Tip="{l:T 'Zurück zu: neben dem Original › konvertiert'}" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
 
                 <!-- Spenden: flach und so breit wie Drucken und Exportieren zusammen, darüber; öffnet die
                      Spendenseite im Browser, nur auf Klick -->

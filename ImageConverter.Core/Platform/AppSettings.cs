@@ -24,9 +24,11 @@ public sealed record UpscaleTimes(string Machine, Dictionary<string, double> Sec
 /// <param name="UpscaleWork">Measured upscaler times, see <see cref="UpscaleTimes"/>.</param>
 /// <param name="CpuPercent">Upper limit of CPU usage in percent.</param>
 /// <param name="LowPriority">Whether the program lowers its process priority.</param>
+/// <param name="Theme">Appearance: "System", "Light" or "Dark".</param>
+/// <param name="OpenFolderAfterExport">Whether the file manager shows the saved files after an export.</param>
 public sealed record AppSettings(string? Language = null, bool AiRemoveShadows = true,
     SpeedMeasure? FilterSpeed = null, SpeedMeasure? AiSpeed = null, UpscaleTimes? UpscaleWork = null,
-    int CpuPercent = 100, bool LowPriority = true, string Theme = "System")
+    int CpuPercent = 100, bool LowPriority = true, string Theme = "System", bool OpenFolderAfterExport = true)
 {
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 

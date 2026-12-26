@@ -108,6 +108,15 @@ Bittiefe (8/16), Alpha-Behandlung inkl. Hintergrundfarbe beim Flatten.
   Datum. Ziel: gleicher Ordner / Unterordner / frei gewählt.
 - Konfliktverhalten: überschreiben / umbenennen / überspringen.
 - Fortschritt pro Datei, Fehler sammeln statt abbrechen, Parallelisierung über Kerne.
+- **Exportfenster** (0.12.40): Das im Hauptfenster angezeigte Bild steht in einem eigenen Abschnitt
+  „Angezeigtes Bild“ über der Liste „Weitere Bilder“ und wird zuerst exportiert – man muss es nicht
+  suchen.
+- **Ordner danach öffnen** (0.12.40, Haken über „Ziel“ und im Exportfenster, voreingestellt an,
+  gemerkt): Nach dem Export öffnet der Dateimanager den Zielordner mit den neuen Dateien markiert.
+  Linux über die D-Bus-Schnittstelle `org.freedesktop.FileManager1.ShowItems` (Nautilus, Dolphin,
+  Nemo, Caja, Thunar …), Windows `explorer /select,`, macOS `open -R`; kann der Dateimanager nichts
+  markieren, öffnet sich nur der Ordner. Höchstens fünf Ordner, wenn die Bilder in verschiedene
+  Ordner gingen.
 
 ### G. Metadaten & Farbe
 

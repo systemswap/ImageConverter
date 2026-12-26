@@ -169,6 +169,26 @@ public partial class MainViewModel
     /// <summary>Folder of the most recently exported image, for "Open folder".</summary>
     [ObservableProperty] public partial string? LastExportFolder { get; set; }
 
+    /// <summary>After an export, the file manager shows the saved files (remembered across sessions).</summary>
+    [ObservableProperty] public partial bool OpenFolderAfterExport { get; set; } = AppSettings.Load().OpenFolderAfterExport;
+
+    partial void OnOpenFolderAfterExportChanged(bool value) =>
+        AppSettings.Update(s => s with { OpenFolderAfterExport = value });
+
+    /// <summary>Shows saved files in the file manager; replaceable so that tests and probes open no window.</summary>
+    internal Func<IReadOnlyList<string>, Task<bool>> ShowFiles { get; set; } = Services.FolderOpener.TryShowFilesAsync;
+
+    /// <summary>
+    /// Shows the files of a finished export in the file manager, if <see cref="OpenFolderAfterExport"/> is on.
+    /// </summary>
+    /// <param name="files">Paths of the saved files.</param>
+    internal async Task RevealExportedAsync(IReadOnlyList<string> files)
+    {
+        if (!OpenFolderAfterExport || files.Count == 0) return;
+        if (!await ShowFiles(files))
+            ErrorMessage = Tr.T("Kein Dateimanager gefunden. Der Ordner ist: {0}", Path.GetDirectoryName(files[0]) ?? "");
+    }
+
     // Not while an image step computes: the file would mix the state before and after it (No. 98)
     private bool CanExport => HasImage && !IsExporting && !IsUpscaling && !IsEditing;
 
@@ -259,6 +279,7 @@ public partial class MainViewModel
         IsExporting = true;
         StatusMessage = null;
         ErrorMessage = null;
+        string? saved = null;
         try
         {
             var folder = OutputNaming.ResolveFolder(OutputFolder, sourcePath);
@@ -282,6 +303,7 @@ public partial class MainViewModel
 
             LastExportFolder = folder;
             StatusMessage = Tr.T("Gespeichert: {0}  ·  {1}", Path.GetFileName(path), FormatBytes(bytes));
+            saved = path;
         }
         catch (Exception ex)
         {
@@ -291,6 +313,7 @@ public partial class MainViewModel
         {
             IsExporting = false;
         }
+        if (saved is not null) await RevealExportedAsync([saved]);
     }
 
 
