@@ -326,6 +326,29 @@ public sealed class CropView : Control
         set => SetValue(ViewResetTokenProperty, value);
     }
 
+    /// <summary>
+    /// Canvas around the output, in image pixels (may reach beyond the image); null = none. Drawn below the image, with
+    /// the parts of the image it cuts off dimmed; "fit" shows it whole.
+    /// </summary>
+    public static readonly StyledProperty<Rect?> CanvasAreaProperty =
+        AvaloniaProperty.Register<CropView, Rect?>(nameof(CanvasArea));
+
+    public Rect? CanvasArea
+    {
+        get => GetValue(CanvasAreaProperty);
+        set => SetValue(CanvasAreaProperty, value);
+    }
+
+    /// <summary>Colour of the canvas; null = transparent (checkerboard).</summary>
+    public static readonly StyledProperty<Color?> CanvasColorProperty =
+        AvaloniaProperty.Register<CropView, Color?>(nameof(CanvasColor));
+
+    public Color? CanvasColor
+    {
+        get => GetValue(CanvasColorProperty);
+        set => SetValue(CanvasColorProperty, value);
+    }
+
     /// <summary>Image size of the placeholder while no image is loaded.</summary>
     public static readonly StyledProperty<PixelSize> PlaceholderSizeProperty =
         AvaloniaProperty.Register<CropView, PixelSize>(nameof(PlaceholderSize), new PixelSize(4000, 3000));
@@ -440,6 +463,9 @@ public sealed class CropView : Control
     private static readonly IPen ThirdsPen =new ImmutablePen(new ImmutableSolidColorBrush(Color.FromArgb(0x70, 255, 255, 255)), 1);
     private static readonly IPen HandlePen = new ImmutablePen(new ImmutableSolidColorBrush(Color.FromArgb(0x80, 0, 0, 0)), 1);
     private static readonly IPen ImageEdgePen = new ImmutablePen(new ImmutableSolidColorBrush(Color.FromArgb(0x30, 0, 0, 0)), 1);
+    private static readonly IBrush CanvasCutBrush = new ImmutableSolidColorBrush(Color.FromArgb(0x99, 0x20, 0x20, 0x20));
+    private static readonly IPen CanvasEdgeShadowPen = new ImmutablePen(new ImmutableSolidColorBrush(Color.FromArgb(0x90, 0, 0, 0)), 1);
+    private static readonly IPen CanvasEdgePen = new ImmutablePen(new ImmutableSolidColorBrush(Colors.White), 1, new ImmutableDashStyle([4, 3], 0));
 
     private static readonly IBrush PlaceholderBrush = new LinearGradientBrush
     {
@@ -506,7 +532,8 @@ public sealed class CropView : Control
         AffectsRender<CropView>(SourceProperty, SelectionProperty, PlaceholderSizeProperty, SelectionRadiusProperty,
             CompareSourceProperty, BeforeLabelProperty, AfterLabelProperty, RotationAngleProperty, QuadProperty,
             PickActiveProperty, PickMarkersProperty, BrushActiveProperty, BrushStrokesProperty, BrushDimProperty, BrushSizeProperty,
-            BrushKeepProperty, BrushHardnessProperty, BrushStrengthProperty, WarpLinesProperty, RedrawTokenProperty);
+            BrushKeepProperty, BrushHardnessProperty, BrushStrengthProperty, WarpLinesProperty, RedrawTokenProperty,
+            CanvasAreaProperty, CanvasColorProperty);
         FocusableProperty.OverrideDefaultValue<CropView>(true);
         ClipToBoundsProperty.OverrideDefaultValue<CropView>(true);
     }
@@ -557,7 +584,8 @@ public sealed class CropView : Control
                  || change.Property == SourceProperty
                  || change.Property == DocumentSizeProperty
                  || change.Property == OutputSizeProperty
-                 || change.Property == PlaceholderSizeProperty)
+                 || change.Property == PlaceholderSizeProperty
+                 || change.Property == CanvasAreaProperty)
         {
             // Only the preview bitmap changed (e.g. sharpness slider): zoom and
             // selection stay where they are.
@@ -750,16 +778,27 @@ public sealed class CropView : Control
 
     private Rect ViewArea => new Rect(Bounds.Size).Deflate(ViewPadding);
 
-    /// <summary>Scale at which the image fits exactly (small images at most 100 % of the result size).</summary>
+    /// <summary>Scale at which the image – with a canvas reaching beyond it, the canvas too – fits exactly (small images at
+    /// most 100 % of the result size).</summary>
     private double FitScale
     {
         get
         {
-            var size = ImageSize;
+            var bounds = FitBounds;
             var area = ViewArea;
-            if (size.Width <= 0 || size.Height <= 0 || area.Width <= 0 || area.Height <= 0) return 1;
+            if (bounds.Width <= 0 || bounds.Height <= 0 || area.Width <= 0 || area.Height <= 0) return 1;
             // fit, but do not enlarge the result beyond 100 %
-            return Math.Min(OutputRatio, Math.Min(area.Width / size.Width, area.Height / size.Height));
+            return Math.Min(OutputRatio, Math.Min(area.Width / bounds.Width, area.Height / bounds.Height));
+        }
+    }
+
+    /// <summary>What "fit" shows, in image pixels: the image, joined with the canvas (not while rotating freely).</summary>
+    private Rect FitBounds
+    {
+        get
+        {
+            var image = new Rect(0, 0, ImageSize.Width, ImageSize.Height);
+            return !IsRotated && CanvasArea is { Width: > 0, Height: > 0 } canvas ? image.Union(canvas) : image;
         }
     }
 
@@ -777,9 +816,10 @@ public sealed class CropView : Control
         {
             _fitMode = true;
             _scale = FitScale;
-            var w = size.Width * _scale;
-            var h = size.Height * _scale;
-            _imageRect = new Rect(area.X + (area.Width - w) / 2, area.Y + (area.Height - h) / 2, w, h);
+            var bounds = FitBounds;
+            var left = area.X + (area.Width - bounds.Width * _scale) / 2 - bounds.X * _scale;
+            var top = area.Y + (area.Height - bounds.Height * _scale) / 2 - bounds.Y * _scale;
+            _imageRect = new Rect(left, top, size.Width * _scale, size.Height * _scale);
         }
         else
         {
@@ -2399,6 +2439,11 @@ public sealed class CropView : Control
             ? new RectangleGeometry(_imageRect) { Transform = new MatrixTransform(turn) }
             : new RectangleGeometry(_imageRect);
 
+        // Canvas below the image: its colour, or the checkerboard for a transparent one
+        var canvasRect = !rotated && CanvasArea is { Width: > 0, Height: > 0 } canvasArea ? ToScreen(canvasArea) : (Rect?)null;
+        if (canvasRect is { } canvasBelow)
+            context.FillRectangle(CanvasColor is { } fill ? new ImmutableSolidColorBrush(fill) : CheckerBrush, canvasBelow);
+
         using (rotated ? context.PushTransform(turn) : (IDisposable?)null)
         {
             if (Source is { } bmp)
@@ -2412,6 +2457,15 @@ public sealed class CropView : Control
                 context.FillRectangle(PlaceholderBrush, _imageRect);
 
             context.DrawRectangle(null, ImageEdgePen, _imageRect);
+        }
+
+        if (canvasRect is { } canvasEdge)
+        {
+            // what the canvas cuts off is dimmed; its edge dashed, light on a dark line so that it shows on any colour
+            var cut = new CombinedGeometry(GeometryCombineMode.Exclude, new RectangleGeometry(_imageRect), new RectangleGeometry(canvasEdge));
+            context.DrawGeometry(CanvasCutBrush, null, cut);
+            context.DrawRectangle(null, CanvasEdgeShadowPen, canvasEdge);
+            context.DrawRectangle(null, CanvasEdgePen, canvasEdge);
         }
 
         // Before/after only when not rotated; the divider belongs to the upright image

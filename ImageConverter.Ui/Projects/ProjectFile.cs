@@ -414,6 +414,24 @@ internal sealed class ProjectSettings
 
     /// <summary>Gets the functions switched off in the "Edits" list.</summary>
     public EditSteps Hidden { get; init; }
+
+    /// <summary>Gets the canvas around the finished image; null = none (also in files without it).</summary>
+    public ProjectCanvas? Canvas { get; init; }
+}
+
+/// <summary>Canvas around the finished image (see <see cref="CanvasSettings"/>), in output pixels.</summary>
+internal sealed class ProjectCanvas
+{
+    /// <summary>Gets "Frei" for a fixed size or a ratio such as "1:1", as offered in the program.</summary>
+    public string Ratio { get; init; } = "Frei";
+    public int Width { get; init; }
+    public int Height { get; init; }
+    public CanvasAnchor Anchor { get; init; } = CanvasAnchor.Center;
+    public int OffsetX { get; init; }
+    public int OffsetY { get; init; }
+
+    /// <summary>Gets "transparent" or "#RRGGBB".</summary>
+    public string Color { get; init; } = "#FFFFFF";
 }
 
 /// <summary>Geometry of an image (see <see cref="GeometryRecipe"/>); coordinates relative, as in the recipe.</summary>

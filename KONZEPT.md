@@ -549,6 +549,32 @@ Gesichtsmodell? Gewicht der PiSA-Regler (λpix/λsem kosten einen zweiten UNet-L
   - Geprüft: im echten Programm mit echten Modellen (Entfernen, Hintergrund, KI-Verbessern auf einem gedrehten Bild) –
     nach dem Import pixelgleich, ebenso der Export eines nicht angezeigten Bildes.
 
+### Q. Leinwand (umgesetzt in 0.12.42 beta)
+
+- Gruppe „LEINWAND“ über „GRÖSSE“: Das fertige Bild behält Größe und Skalierung, nur die Arbeitsfläche drumherum ändert sich –
+  etwa für ein anderes Seitenverhältnis beim Speichern. Gerechnet wird sie als **letzter Schritt** nach Größe, Reglern,
+  Schärfen und Körnung (Schärfe und Korn erreichen den Rand nicht) und nach dem Farbprofil (die Füllfarbe gilt in den Farben der
+  Datei); mit Rahmen um den Inhalt des Rahmens.
+- **Leinwand:** Aus, „Frei“ (Breite × Höhe in Pixeln) oder ein Verhältnis 1:1, 4:5, 5:4, 3:2, 2:3, 4:3, 3:4, 16:9, 9:16 – dann
+  die kleinste Leinwand dieses Verhältnisses, auf die das ganze Bild passt (eine Seite bleibt, die andere wächst). „Frei“
+  übernimmt beim Umschalten die Leinwand von vorher, damit nichts springt. Mit „Gleiche Einstellungen für alle“ bekommt jedes
+  Bild beim Verhältnis seine eigene Leinwand, bei „Frei“ dieselben Pixel.
+- **Anker** (3 × 3 Knöpfe, Pfeile zeigen, wohin die Leinwand wächst) und **Versatz** in Pixeln vom Anker aus (→ rechts,
+  ↓ unten, negativ andersherum); „Zurücksetzen“ stellt den Versatz auf 0. Mittig wird abgerundet.
+- **Füllung:** Weiß (voreingestellt), Schwarz, Grau, Transparent, eigene Farbe als #RRGGBB. JPEG und BMP kennen keine
+  Transparenz – dort wird eine transparente Fläche weiß (Hinweis in der Gruppe). Das Bild wird auf die Leinwand kopiert, nicht
+  geblendet: eigene Transparenz (runde Ecken, entfernter Hintergrund) bleibt transparent.
+- **Kleinere Leinwand** schneidet ab; die Vorschau dunkelt ab, was wegfällt. Die Vorschau zeigt die Leinwand in ihrer Farbe
+  (Schachbrett für transparent) mit gestricheltem Rand, „Einpassen“ nimmt sie mit auf.
+- **Datei und Druck:** Dateiname (`{breite}x{höhe}`), Exportliste und Größenschätzung nennen die Größe der Datei; gedruckt wird
+  die Leinwand (Platz auf der Seite, Druckvorschau, Druckbild bei 300/600 ppi). Gespeichert wird die Leinwand im Verhältnis zum
+  Bild (`CanvasPlacement`), damit Schätzung (kleinere Probe) und Druck (andere Pixel je mm) dasselbe Bild in ihrer Größe
+  bekommen; in der Exportgröße kommen genau die eingegebenen Pixel heraus.
+- Rückgängig: wie die übrigen Einstellungen (Breite und Höhe nacheinander sind ein Schritt, wie bei „Größe“); in der
+  Projektdatei als `canvas` (fehlt = aus).
+- Noch nicht: das Bild in der Vorschau mit der Maus auf der Leinwand verschieben.
+
+
 ## 2. Was ein einfacher Konverter noch braucht
 
 1. **Live-Vorschau mit Vorher/Nachher** — umgesetzt als Trennlinie zum Schieben (0.4.37):

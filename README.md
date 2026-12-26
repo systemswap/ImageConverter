@@ -103,6 +103,8 @@ zurecht – auch hinterher noch.
 - **Schräglage ausgleichen:** frei drehen in Schritten von 0,1°, dazu 90°-Schritte und Spiegeln.
 - **Zuschneiden:** Rahmen mit acht Griffen, feste Seitenverhältnisse von 1:1 bis 16:9, runde Ecken bis zum Kreis mit durchsichtigem
   Rand.
+- **Leinwand ändern:** Das Bild bleibt, wie es ist, nur die Fläche drumherum wächst – etwa auf 1:1 oder 4:5 mit weißem, farbigem oder
+  durchsichtigem Rand; Anker und Versatz in Pixeln legen fest, wo das Bild sitzt.
 
 ## Wegradieren und freistellen
 
@@ -171,6 +173,7 @@ Rückgängig und Wiederholen gibt es für jeden Handgriff (Strg+Z / Strg+Y).
 - **Mehrere Bilder pro Seite** – schneidefreundlich, möglichst dicht oder ein Bild pro Seite, mit Schnittmarken.
 - **DIN-, US- und Fotoformate,** automatisch gedreht, mit Seitenvorschau.
 - **Als PDF speichern** mit exakten Maßen.
+- **Ohne Warten:** Solange das Druckfenster offen ist, werden die Bilder schon in Druckgröße vorbereitet.
 
 ## 3D-Modelle ansehen, messen, ändern
 

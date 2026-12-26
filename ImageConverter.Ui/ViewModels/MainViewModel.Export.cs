@@ -242,7 +242,8 @@ public partial class MainViewModel
         CurrentAdjustments(),
         HighBitDepth && HighBitDepthAvailable,
         EffectiveColorNoise,
-        EffectiveGrain);
+        EffectiveGrain,
+        Canvas: CurrentCanvasPlacement());
 
     [RelayCommand(CanExecute = nameof(CanExport))]
     private async Task Export()
@@ -283,7 +284,7 @@ public partial class MainViewModel
         try
         {
             var folder = OutputNaming.ResolveFolder(OutputFolder, sourcePath);
-            var fileName = OutputNaming.BuildFileName(NamePattern, sourcePath, w, h,
+            var fileName = OutputNaming.BuildFileName(NamePattern, sourcePath, options.FinalSize.Width, options.FinalSize.Height,
                 _fileIndex + 1, DateTime.Now, ImageExporter.Extension(options.Format));
 
             // Progress reports come from the worker thread and arrive here via the UI context.

@@ -154,6 +154,11 @@ public partial class MainViewModel
         Vibrance = s.Vibrance, Saturation = s.Saturation, Tint = s.SelectedTint, TintHue = s.TintHue,
         GrainAmount = s.GrainAmount, GrainSize = s.GrainSize, GrainRoughness = s.GrainRoughness, GrainColor = s.GrainColor,
         GrainHardness = s.GrainHardness, Hidden = s.Hidden,
+        Canvas = s.CanvasRatio == CanvasOff ? null : new ProjectCanvas
+        {
+            Ratio = s.CanvasRatio, Width = s.CanvasWidth, Height = s.CanvasHeight, Anchor = s.CanvasAnchor,
+            OffsetX = s.CanvasOffsetX, OffsetY = s.CanvasOffsetY, Color = s.CanvasColor,
+        },
     };
 
     private static ProjectWhiteBalance? ToProject(WbSample? w) => w is { } v ? new ProjectWhiteBalance { R = v.R, G = v.G, B = v.B, Count = v.Count } : null;
@@ -239,6 +244,13 @@ public partial class MainViewModel
             GrainAmount = F(p.GrainAmount, 0), GrainSize = F(p.GrainSize, 40), GrainRoughness = F(p.GrainRoughness, 30),
             GrainColor = F(p.GrainColor, 0), GrainHardness = F(p.GrainHardness, 0),
             Hidden = p.Hidden,
+            CanvasRatio = p.Canvas is { } pc && CanvasRatioLabels.Contains(pc.Ratio) && pc.Ratio != CanvasOff ? pc.Ratio : CanvasOff,
+            CanvasWidth = Math.Clamp(p.Canvas?.Width ?? 0, 0, MaxCanvasSide),
+            CanvasHeight = Math.Clamp(p.Canvas?.Height ?? 0, 0, MaxCanvasSide),
+            CanvasAnchor = p.Canvas is { } a && Enum.IsDefined(a.Anchor) ? a.Anchor : CanvasAnchor.Center,
+            CanvasOffsetX = Math.Clamp(p.Canvas?.OffsetX ?? 0, -MaxCanvasSide, MaxCanvasSide),
+            CanvasOffsetY = Math.Clamp(p.Canvas?.OffsetY ?? 0, -MaxCanvasSide, MaxCanvasSide),
+            CanvasColor = CanvasFill.TryParse(p.Canvas?.Color, out var colour) ? colour.ToString() : CanvasFill.White.ToString(),
         };
     }
 

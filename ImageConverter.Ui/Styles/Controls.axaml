@@ -355,6 +355,28 @@
         <Setter Property="TextElement.Foreground" Value="{DynamicResource AccentBrush}" />
     </Style>
 
+    <!-- Ankerknöpfe der Leinwand: 3 × 3 kleine Felder, das gewählte in der Akzentfarbe -->
+    <Style Selector="Button.anchor">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderStrongBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Width" Value="28" />
+        <Setter Property="Height" Value="28" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Margin" Value="1" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="CornerRadius" Value="4" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.anchor.selected /template/ ContentPresenter,
+                     Button.anchor.selected:pointerover /template/ ContentPresenter,
+                     Button.anchor.selected:pressed /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource AccentBrush}" />
+    </Style>
+
     <!-- ===================================================================
          Kachelleiste links: Rubriken (Standard, KI, Tools, Ausgabe)
          =================================================================== -->

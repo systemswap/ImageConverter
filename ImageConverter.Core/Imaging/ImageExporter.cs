@@ -54,6 +54,8 @@ public enum ColorMode
 /// <param name="GrainScale">Size of the computation relative to the real output (&lt; 1 for a downscaled print).</param>
 /// <param name="Upscaled">AI upscaler result: the same image at four times the size, used instead of the source as the
 /// basis when enlarging; null = none. Not owned by the options.</param>
+/// <param name="Canvas">Canvas around the finished image (after all other steps), in units of the image; null = the image
+/// itself. See <see cref="Imaging.Canvas"/>.</param>
 public sealed record ExportOptions(
     OutputFormat Format,
     int Quality,
@@ -73,11 +75,24 @@ public sealed record ExportOptions(
     double ColorDenoise = 0,           // Colour noise 0…1 (Denoise = luminance noise)
     GrainSettings? Grain = null,       // Grain, the last step; null = none
     double GrainScale = 1,             // Size of the computation relative to the real output (downscaled print < 1)
-    MagickImage? Upscaled = null);     // Upscaler: the same image at four times the size (AI), the basis for enlarging instead of the source
+    MagickImage? Upscaled = null,      // Upscaler: the same image at four times the size (AI), the basis for enlarging instead of the source
+    CanvasPlacement? Canvas = null)    // Canvas around the finished image; null = none
+{
+    /// <summary>Pixels of the file: the canvas if there is one, otherwise <see cref="Width"/> × <see cref="Height"/>.</summary>
+    public (int Width, int Height) FinalSize
+    {
+        get
+        {
+            if (Canvas is not { } c) return (Width, Height);
+            var (w, h, _, _) = c.PixelsFor(Width, Height);
+            return (w, h);
+        }
+    }
+}
 
 /// <summary>
 /// The export chain: scaling → noise reduction → Tools (light, colour) → sharpening → grain → colour profile →
-/// metadata → encoding.
+/// metadata → canvas → encoding.
 /// </summary>
 /// <remarks>
 /// The same steps as the preview, here at full resolution. When enlarging, noise reduction comes before scaling (see
@@ -168,6 +183,8 @@ public static class ImageExporter
         plan?.Next();
         ApplyColor(result, o.Color);
         ApplyMetadata(result, o.Metadata);
+        // The canvas comes last: sharpening and grain must not see its edge, and the fill colour is meant in the output colours
+        if (o.Canvas is { } canvas) Canvas.Apply(result, canvas);
         result.Density = new Density(o.Dpi, o.Dpi, DensityUnit.PixelsPerInch);
         result.SetArtifact(SourceDepthArtifact, sourceDepth.ToString(System.Globalization.CultureInfo.InvariantCulture));
         return result;
@@ -276,6 +293,8 @@ public static class ImageExporter
         plan?.Next();
         ApplyColor(result, o.Color);
         ApplyMetadata(result, o.Metadata);
+        // The canvas comes last: sharpening and grain must not see its edge, and the fill colour is meant in the output colours
+        if (o.Canvas is { } canvas) Canvas.Apply(result, canvas);
         result.Density = new Density(o.Dpi, o.Dpi, DensityUnit.PixelsPerInch);
         result.SetArtifact(SourceDepthArtifact, sourceDepth.ToString(System.Globalization.CultureInfo.InvariantCulture));
         return result;

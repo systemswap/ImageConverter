@@ -134,7 +134,7 @@ public partial class ExportDialogViewModel : ViewModelBase
                 var options = MainViewModel.OptionsFor(state);
                 var (_, fileName) = _main.PlanOutput(item.Path, state, options);
 
-                item.Resolution = $"{options.Width} × {options.Height} px";
+                item.Resolution = $"{options.FinalSize.Width} × {options.FinalSize.Height} px";
                 item.UpscaleEstimate = _main.UpscaleNeededFor(item.Path, w, h, state, options);
                 item.Details = fileName;
                 item.Thumbnail = BitmapOps.FromBgra(thumb, tw, th);

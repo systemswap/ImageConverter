@@ -353,6 +353,8 @@ public partial class PrintDialogViewModel : ViewModelBase
                 var (w, h, dpi, thumb, tw, th) = await _main.GetListEntryAsync(path, ThumbSize);
                 var state = _main.SettingsFor(path, w, h, dpi);
                 var options = MainViewModel.OptionsFor(state);
+                // with a canvas the page shows the canvas: the placement has its size, not the image's
+                if (options.Canvas is { } canvas) (thumb, tw, th) = Canvas.ApplyBgra(thumb, tw, th, canvas);
                 _sources.Add(new PrintSourceInfo(id++, path, options, BitmapOps.FromBgra(thumb, tw, th)));
             }
             catch (Exception ex)

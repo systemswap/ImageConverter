@@ -19,8 +19,11 @@ public static class PrintDocument
     /// <param name="id">Identifier of the image in the layout.</param>
     /// <param name="o">Export settings of the image (pixel size and DPI; a DPI below 1 counts as 1).</param>
     /// <returns>The item with width and height in millimetres.</returns>
-    public static PrintItem ToItem(int id, ExportOptions o) =>
-        new(id, o.Width / (double)Math.Max(1, o.Dpi) * MmPerInch, o.Height / (double)Math.Max(1, o.Dpi) * MmPerInch);
+    public static PrintItem ToItem(int id, ExportOptions o)
+    {
+        var (w, h) = o.FinalSize;   // with a canvas, the canvas is printed
+        return new(id, w / (double)Math.Max(1, o.Dpi) * MmPerInch, h / (double)Math.Max(1, o.Dpi) * MmPerInch);
+    }
 
     /// <summary>Print resolution offered as the default: the limit of the eye at normal viewing distance.</summary>
     public const int DefaultDpi = 300;
@@ -58,6 +61,9 @@ public static class PrintDocument
     {
         dpi = Math.Max(1, dpi);
         var (w, h) = PixelSize(p, dpi);
+        // With a canvas the placement is the canvas; the image itself is the part of it the canvas gives
+        if (o.Canvas is { } canvas)
+            (w, h) = (Math.Max(1, (int)Math.Round(w / canvas.Width)), Math.Max(1, (int)Math.Round(h / canvas.Height)));
         uint sw, sh;
         lock (source) (sw, sh) = (source.Width, source.Height);
         // Sharpening radius and grain are set for the export size; scaled with the image they look the same on paper

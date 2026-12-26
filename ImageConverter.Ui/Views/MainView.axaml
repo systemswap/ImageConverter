@@ -465,6 +465,83 @@
                         </StackPanel>
                     </HeaderedContentControl>
 
+                    <!-- ============================== Leinwand: das fertige Bild bleibt, nur die Fläche drumherum ändert sich -->
+                    <HeaderedContentControl x:Name="CanvasGroup" Header="{l:T 'LEINWAND'}">
+                        <StackPanel>
+                            <Grid Classes="row" ColumnDefinitions="76,*">
+                                <TextBlock Grid.Column="0" Classes="label" Text="{l:T 'Leinwand'}" />
+                                <ComboBox Classes="tr" Grid.Column="1" Name="CanvasRatioBox"
+                                          ItemsSource="{Binding CanvasRatios}"
+                                          SelectedItem="{Binding SelectedCanvasRatio}"
+                                          ToolTip.Tip="{l:T 'Die Arbeitsfläche um das fertige Bild ändern, ohne das Bild selbst zu skalieren – etwa für ein anderes Seitenverhältnis beim Speichern. Ein Verhältnis (1:1, 4:5 …) ergibt die kleinste Leinwand, auf die das ganze Bild passt; „Frei“ für eine Größe in Pixeln. Eine kleinere Leinwand schneidet ab.'}" />
+                            </Grid>
+                            <StackPanel IsVisible="{Binding HasCanvas}">
+                                <Grid Classes="row" ColumnDefinitions="76,*,Auto,*,Auto" RowDefinitions="Auto,Auto">
+                                    <TextBlock Grid.Row="0" Grid.Column="1" Classes="hint" Margin="2,0,0,2" Text="{l:T 'Breite'}" />
+                                    <TextBlock Grid.Row="0" Grid.Column="3" Classes="hint" Margin="2,0,0,2" Text="{l:T 'Höhe'}" />
+                                    <TextBlock Grid.Row="1" Grid.Column="0" Classes="label" VerticalAlignment="Center" Text="{l:T 'Größe'}" />
+                                    <NumericUpDown Grid.Row="1" Grid.Column="1" Name="CanvasWidthBox" Value="{Binding CanvasWidthField}"
+                                                   FormatString="0" Minimum="1" Maximum="100000" Increment="1"
+                                                   IsEnabled="{Binding CanvasSizeEditable}" />
+                                    <TextBlock Grid.Row="1" Grid.Column="2" Classes="label" VerticalAlignment="Center" Text="×" Margin="7,0" />
+                                    <NumericUpDown Grid.Row="1" Grid.Column="3" Name="CanvasHeightBox" Value="{Binding CanvasHeightField}"
+                                                   FormatString="0" Minimum="1" Maximum="100000" Increment="1"
+                                                   IsEnabled="{Binding CanvasSizeEditable}" />
+                                    <TextBlock Grid.Row="1" Grid.Column="4" Classes="label" VerticalAlignment="Center" Text="px" Margin="8,0,0,0" />
+                                </Grid>
+
+                                <!-- Anker: wo das Bild auf der Leinwand sitzt; daneben der Versatz in Pixeln von dort aus -->
+                                <Grid Classes="row" ColumnDefinitions="76,Auto,*">
+                                    <TextBlock Grid.Column="0" Classes="label" VerticalAlignment="Top" Margin="0,8,0,0" Text="{l:T 'Anker'}" />
+                                    <ItemsControl Grid.Column="1" ItemsSource="{Binding CanvasAnchors}" VerticalAlignment="Top">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <UniformGrid Columns="3" Rows="3" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:CanvasAnchorChoice">
+                                                <Button Classes="anchor" Classes.selected="{Binding IsSelected}"
+                                                        Content="{Binding Glyph}" ToolTip.Tip="{Binding Tip}"
+                                                        Command="{Binding $parent[ItemsControl].((vm:MainViewModel)DataContext).SetCanvasAnchorCommand}"
+                                                        CommandParameter="{Binding Anchor}" />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <Grid Grid.Column="2" Margin="12,0,0,0" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto"
+                                          VerticalAlignment="Top">
+                                        <TextBlock Grid.Row="0" Grid.ColumnSpan="2" Classes="hint" Margin="2,0,0,2" Text="{l:T 'Versatz in Pixeln'}" />
+                                        <TextBlock Grid.Row="1" Grid.Column="0" Classes="label" VerticalAlignment="Center" Margin="0,0,6,0" Text="→" />
+                                        <NumericUpDown Grid.Row="1" Grid.Column="1" Name="CanvasOffsetXBox" Value="{Binding CanvasOffsetXField}"
+                                                       FormatString="0" Minimum="-100000" Maximum="100000" Increment="1"
+                                                       ToolTip.Tip="{l:T 'Nach rechts verschieben (negativ: nach links), vom Anker aus.'}" />
+                                        <TextBlock Grid.Row="2" Grid.Column="0" Classes="label" VerticalAlignment="Center" Margin="0,4,6,0" Text="↓" />
+                                        <NumericUpDown Grid.Row="2" Grid.Column="1" Name="CanvasOffsetYBox" Margin="0,4,0,0" Value="{Binding CanvasOffsetYField}"
+                                                       FormatString="0" Minimum="-100000" Maximum="100000" Increment="1"
+                                                       ToolTip.Tip="{l:T 'Nach unten verschieben (negativ: nach oben), vom Anker aus.'}" />
+                                        <Button Grid.Row="3" Grid.Column="1" Classes="tool" Margin="0,4,0,0" HorizontalAlignment="Left"
+                                                Content="{l:T 'Zurücksetzen'}" Command="{Binding ResetCanvasOffsetCommand}"
+                                                ToolTip.Tip="{l:T 'Zurück auf den Anker'}" />
+                                    </Grid>
+                                </Grid>
+
+                                <Grid Classes="row" ColumnDefinitions="76,*">
+                                    <TextBlock Grid.Column="0" Classes="label" Text="{l:T 'Füllung'}" />
+                                    <ComboBox Classes="tr" Grid.Column="1" Name="CanvasFillBox"
+                                              ItemsSource="{Binding CanvasFills}"
+                                              SelectedItem="{Binding SelectedCanvasFill}"
+                                              ToolTip.Tip="{l:T 'Farbe der freien Fläche. JPEG und BMP kennen keine Transparenz – dort wird eine transparente Fläche weiß.'}" />
+                                </Grid>
+                                <Grid Classes="row" ColumnDefinitions="76,*" IsVisible="{Binding HasCustomFill}">
+                                    <TextBlock Grid.Column="0" Classes="label" Text="{l:T 'Farbe'}" />
+                                    <TextBox Grid.Column="1" Name="CanvasColorBox" Text="{Binding CanvasCustomColor}" PlaceholderText="#RRGGBB" MaxLength="7"
+                                             ToolTip.Tip="{l:T 'Eigene Farbe als Hex-Wert, zum Beispiel #F4EFE6.'}" />
+                                </Grid>
+                                <TextBlock Classes="hint" TextWrapping="Wrap" Margin="0,2,0,0" Text="{Binding CanvasInfo}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </HeaderedContentControl>
+
                     <!-- ============================== Größe -->
                     <HeaderedContentControl Header="{l:T 'GRÖSSE'}">
                         <StackPanel>
@@ -1274,6 +1351,8 @@
                                     BeforeLabel="{l:T 'Vorher'}"
                                     AfterLabel="{l:T 'Nachher'}"
                                     DocumentSize="{Binding DocumentSize}"
+                                    CanvasArea="{Binding CanvasArea}"
+                                    CanvasColor="{Binding CanvasPreviewColor}"
                                     OutputSize="{Binding ViewOutputSize}"
                                     ViewResetToken="{Binding ViewResetToken}"
                                     Selection="{Binding CropSelection}"

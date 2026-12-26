@@ -65,7 +65,14 @@ public partial class MainViewModel
         double UpscaleFidelity = 1,
         double UpscaleDetails = 1,
         bool UpscaleTwice = true,                        // above 4×: two AI passes
-        double FrameRatio = 0);                          // ratio new frames take over ("Same settings for all images")
+        double FrameRatio = 0,                           // ratio new frames take over ("Same settings for all images")
+        string CanvasRatio = CanvasOff,                  // canvas: off, "Free" or a ratio; size for "Free"; anchor, shift, colour
+        int CanvasWidth = 0,
+        int CanvasHeight = 0,
+        CanvasAnchor CanvasAnchor = CanvasAnchor.Center,
+        int CanvasOffsetX = 0,
+        int CanvasOffsetY = 0,
+        string CanvasColor = "#FFFFFF");
 
     /// <summary>
     /// Properties whose change creates an undo step. The value is the
@@ -137,6 +144,13 @@ public partial class MainViewModel
         [nameof(UpscaleFidelity)] = "Treue",
         [nameof(UpscaleDetails)] = "Details",
         [nameof(UpscaleTwice)] = null,
+        [nameof(SelectedCanvasRatio)] = null,
+        [nameof(CanvasWidth)] = "Leinwand",
+        [nameof(CanvasHeight)] = "Leinwand",
+        [nameof(CanvasAnchor)] = null,
+        [nameof(CanvasOffsetX)] = "Versatz",
+        [nameof(CanvasOffsetY)] = "Versatz",
+        [nameof(CanvasColor)] = null,
     };
 
     /// <summary>
@@ -164,6 +178,11 @@ public partial class MainViewModel
         {
             OnSettingChanged(name);
             RequestEditRows();   // the "Edits" list follows the sliders
+        }
+        if (e.PropertyName is { } changed && CanvasDependencies.Contains(changed))
+        {
+            NotifyCanvasDerived();
+            if (CanvasSettingNames.Contains(changed)) RequestEstimate();   // the canvas changes the file size
         }
     }
 
@@ -284,7 +303,8 @@ public partial class MainViewModel
         DehazePasses, DehazeClarity, DehazeContrast, DehazeVibrance, DehazeSharpen, DehazeEdge, DehazeBrightness, DehazeDeband, DehazeCast,
         HighBitDepth, HiddenSteps, ColorNoiseReduction, RotationAngle, WbNeutral, WbBlack, WbWhite, MatchLimit, MatchTarget, MatchGlobal, MaskAmount, MaskEnd, MaskCurve,
         GrainAmount, GrainSize, GrainRoughness, GrainColor, GrainHardness,
-        SelectedUpscaler.Method, UpscaleFidelity, UpscaleDetails, UpscaleTwice, FrameRatio);
+        SelectedUpscaler.Method, UpscaleFidelity, UpscaleDetails, UpscaleTwice, FrameRatio,
+        SelectedCanvasRatio, CanvasWidth, CanvasHeight, CanvasAnchor, CanvasOffsetX, CanvasOffsetY, CanvasColor);
 
     /// <summary>Restores a saved state without creating new steps.</summary>
     private void ApplySettings(SettingsState s)
@@ -378,6 +398,13 @@ public partial class MainViewModel
                 UpscaleFidelity = s.UpscaleFidelity;
                 UpscaleDetails = s.UpscaleDetails;
                 UpscaleTwice = s.UpscaleTwice;
+                SelectedCanvasRatio = CanvasRatioLabels.Contains(s.CanvasRatio) ? s.CanvasRatio : CanvasOff;
+                CanvasWidth = s.CanvasWidth;
+                CanvasHeight = s.CanvasHeight;
+                CanvasAnchor = s.CanvasAnchor;
+                CanvasOffsetX = s.CanvasOffsetX;
+                CanvasOffsetY = s.CanvasOffsetY;
+                CanvasColor = s.CanvasColor;
             }
             finally
             {

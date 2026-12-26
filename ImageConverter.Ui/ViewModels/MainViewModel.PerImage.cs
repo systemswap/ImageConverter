@@ -181,7 +181,8 @@ public partial class MainViewModel
             (s.Hidden & EditSteps.Grain) == 0 && Math.Round(s.GrainAmount) >= 1
                 ? new GrainSettings(Math.Round(s.GrainAmount), Math.Round(s.GrainSize), Math.Round(s.GrainRoughness), Math.Round(s.GrainColor),
                     Math.Round(s.GrainHardness))
-                : null);
+                : null,
+            Canvas: CanvasOf(s)?.PlaceFor(w, h) is { IsIdentity: false } canvas ? canvas : null);
     }
 
     // ------------------------------------------------- for the export window
@@ -284,7 +285,7 @@ public partial class MainViewModel
     /// <summary>Target folder and file name (not yet checked for collisions).</summary>
     internal (string Folder, string FileName) PlanOutput(string path, SettingsState s, ExportOptions o) =>
         (OutputNaming.ResolveFolder(s.OutputFolder, path),
-         OutputNaming.BuildFileName(s.NamePattern, path, o.Width, o.Height,
+         OutputNaming.BuildFileName(s.NamePattern, path, o.FinalSize.Width, o.FinalSize.Height,
              _files.IndexOf(path) + 1, DateTime.Now, ImageExporter.Extension(o.Format)));
 
     /// <summary>Exports a file with its state.</summary>
