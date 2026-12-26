@@ -187,8 +187,6 @@
                             <StackPanel Spacing="2">
                                 <CheckBox IsChecked="{Binding AllowRotation}" IsVisible="{Binding IsNotGarland}" Content="{l:T 'Bilder drehen, wenn es Platz spart'}"
                                           ToolTip.Tip="{l:T 'Ein Bild darf quer liegen, wenn dadurch weniger Seiten nötig sind. Bei Gleichstand bleiben Fotos aufrecht.'}" />
-                                <CheckBox IsChecked="{Binding ShrinkToFit}" Content="{l:T 'Zu große Bilder verkleinern'}"
-                                          ToolTip.Tip="{l:T 'Passt ein Bild nicht auf das Papier, wird es so weit verkleinert, dass es passt. Sonst wird es nicht gedruckt.'}" />
                                 <CheckBox IsChecked="{Binding GarlandLines}" IsVisible="{Binding IsGarland}" Content="{Binding GarlandCutLinesText}"
                                           ToolTip.Tip="{Binding GarlandCutLinesTip}" />
                                 <CheckBox IsChecked="{Binding CutMarks}" IsVisible="{Binding IsNotGarland}" Content="{l:T 'Schnittmarken'}"

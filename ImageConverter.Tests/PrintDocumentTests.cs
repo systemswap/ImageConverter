@@ -42,7 +42,7 @@ public class PrintDocumentTests
 
         var items = sources.Select(s => PrintDocument.ToItem(s.Key, s.Value.Options)).ToList();
         var layout = PrintLayout.Arrange(items, new LayoutOptions(
-            PaperSize.Common[0], PageOrientation.Auto, 5, 4, true, PackingMode.CutFriendly, true));
+            PaperSize.Common[0], PageOrientation.Auto, 5, 4, true, PackingMode.CutFriendly));
 
         using var pdf = new MemoryStream();
         PrintDocument.WritePdf(layout,

@@ -9,8 +9,8 @@ public class PrintLayoutTests(ITestOutputHelper output)
     private static readonly PaperSize A4 = PaperSize.Common[0];
 
     private static LayoutOptions Options(PackingMode mode, PageOrientation orientation = PageOrientation.Auto,
-        double margin = 5, double gap = 3, bool rotate = true, bool shrink = true) =>
-        new(A4, orientation, margin, gap, rotate, mode, shrink);
+        double margin = 5, double gap = 3, bool rotate = true) =>
+        new(A4, orientation, margin, gap, rotate, mode);
 
     private static List<PrintItem> Many(int count, double w, double h) =>
         Enumerable.Range(1, count).Select(i => new PrintItem(i, w, h)).ToList();
@@ -40,16 +40,16 @@ public class PrintLayoutTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void Oversized_WithoutShrink_IsReported()
+    public void MarginLargerThanThePage_IsReported()
     {
-        var r = PrintLayout.Arrange([new PrintItem(1, 297, 420)], Options(PackingMode.CutFriendly, shrink: false));
+        var r = PrintLayout.Arrange([new PrintItem(1, 100, 150)], Options(PackingMode.CutFriendly, margin: 200));
 
         Assert.Empty(r.Pages);
         Assert.Equal([1], r.NotPlaced);
     }
 
     [Fact]
-    public void Oversized_WithShrink_FitsPrintableArea()
+    public void Oversized_IsShrunk_ToThePrintableArea()
     {
         var r = PrintLayout.Arrange([new PrintItem(1, 297, 420)], Options(PackingMode.CutFriendly));
 
@@ -166,16 +166,13 @@ public class PrintLayoutTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void SizeLimit_LargerThanThePage_ShrinkToFitStillApplies()
+    public void SizeLimit_LargerThanThePage_IsShrunkToThePage()
     {
         // Limited to 1000 mm high, the page has 287: scaled to the printable area, the scale stays relative to 100 × 150
         var r = PrintLayout.Arrange([new PrintItem(1, 100, 150)], Options(PackingMode.CutFriendly, PageOrientation.Portrait) with { MaxHeightMm = 1000 });
         var p = Assert.Single(Assert.Single(r.Pages).Placements);
         Assert.True(p.Width <= 200 + Eps && p.Height <= 287 + Eps);
         Assert.Equal(p.Width / 100, p.Scale, 6);
-
-        var strict = PrintLayout.Arrange([new PrintItem(1, 100, 150)], Options(PackingMode.CutFriendly, shrink: false) with { MaxHeightMm = 1000 });
-        Assert.Equal([1], strict.NotPlaced);
     }
 
     [Theory]
@@ -218,7 +215,7 @@ public class PrintLayoutTests(ITestOutputHelper output)
                 .Select(i => new PrintItem(i, rng.Next(20, 301), rng.Next(20, 301)))
                 .ToList();
             var margin = rng.Next(0, 16);
-            var o = Options(mode, PageOrientation.Auto, margin, gap, rotate, shrink: rng.Next(2) == 0);
+            var o = Options(mode, PageOrientation.Auto, margin, gap, rotate);
 
             var r = PrintLayout.Arrange(items, o);
             totalPages += r.Pages.Count;
@@ -237,7 +234,7 @@ public class PrintLayoutTests(ITestOutputHelper output)
                     var (ew, eh) = p.Rotated ? (item.HeightMm, item.WidthMm) : (item.WidthMm, item.HeightMm);
                     Assert.Equal(ew * p.Scale, p.Width, 6);
                     Assert.Equal(eh * p.Scale, p.Height, 6);
-                    if (!o.ShrinkToFit) Assert.Equal(1, p.Scale, 9);
+                    Assert.True(p.Scale <= 1 + 1e-9, "nie vergrößert");
                     if (!rotate) Assert.False(p.Rotated);
 
                     // Inside the margin

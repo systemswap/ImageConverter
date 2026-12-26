@@ -61,7 +61,6 @@ public sealed record PrintItem(int Id, double WidthMm, double HeightMm);
 /// <param name="GapMm">Minimum gap between two images in millimetres; negative values count as 0.</param>
 /// <param name="AllowRotation">Whether images may be rotated by 90°.</param>
 /// <param name="Mode">Packing method.</param>
-/// <param name="ShrinkToFit">Whether images that are too large for the printable area are scaled down; otherwise they are not placed.</param>
 /// <param name="MaxWidthMm">Size limit: every image is scaled (up or down) to fit into <paramref name="MaxWidthMm"/> ×
 /// <paramref name="MaxHeightMm"/>, whichever is reached first; <see langword="null"/> = no limit in this direction. Both
 /// null: each image in its own print size.</param>
@@ -83,7 +82,6 @@ public sealed record LayoutOptions(
     double GapMm,
     bool AllowRotation,
     PackingMode Mode,
-    bool ShrinkToFit,
     double? MaxWidthMm = null,
     double? MaxHeightMm = null,
     int GarlandRows = 0,
@@ -266,11 +264,6 @@ public static class PrintLayout
                 notPlaced.Add(item.Id);
                 continue;
             }
-            if (scale < 1 && !o.ShrinkToFit)
-            {
-                notPlaced.Add(item.Id);
-                continue;
-            }
             prepared.Add((item, item.WidthMm * scale, item.HeightMm * scale, scale));
         }
 
@@ -357,8 +350,8 @@ public static class PrintLayout
     /// limits, see <see cref="WithinLimits"/>). A row is as high as its highest image; the images of a row sit on its centre
     /// line (<see cref="LayoutOptions.CenterVertically"/>) or at its top, as on a string. The rows are centred relative to
     /// each other (<see cref="LayoutOptions.CenterHorizontally"/>) or aligned at the left; the block of rows is centred on
-    /// the page. An image larger than the printable area is scaled down (with
-    /// <see cref="LayoutOptions.ShrinkToFit"/>). Images of a row are <see cref="LayoutOptions.GapMm"/> apart, the rows
+    /// the page. An image larger than the printable area is scaled down to fit. Images of a row are
+    /// <see cref="LayoutOptions.GapMm"/> apart, the rows
     /// <see cref="LayoutOptions.GarlandRowGapMm"/>.
     /// </summary>
     private static LayoutResult GarlandRows(IReadOnlyList<PrintItem> items, LayoutOptions o, double pw, double ph)
@@ -380,11 +373,7 @@ public static class PrintLayout
             if (item.WidthMm <= 0 || item.HeightMm <= 0) { notPlaced.Add(item.Id); continue; }
             var (w, h, scale) = (item.WidthMm, item.HeightMm, 1.0);
             var fit = Math.Min(1, Math.Min(areaW / w, areaH / h));
-            if (fit < 1 - Eps)
-            {
-                if (!o.ShrinkToFit) { notPlaced.Add(item.Id); continue; }
-                (w, h, scale) = (w * fit, h * fit, scale * fit);
-            }
+            if (fit < 1 - Eps) (w, h, scale) = (w * fit, h * fit, scale * fit);
             if (rows.Count == 0 || rowWidth + gap + w > areaW + Eps)
             {
                 rows.Add([]);
@@ -471,12 +460,6 @@ public static class PrintLayout
             var turned = o.AllowRotation ? Math.Min(areaW / item.HeightMm, areaH / item.WidthMm) : 0;
             var rotated = straight < 1 - Eps && turned > straight + Eps;
             var scale = Math.Min(1, rotated ? turned : straight);
-
-            if (scale < 1 - Eps && !o.ShrinkToFit)
-            {
-                notPlaced.Add(item.Id);
-                continue;
-            }
 
             var w = item.WidthMm * scale;
             var h = item.HeightMm * scale;

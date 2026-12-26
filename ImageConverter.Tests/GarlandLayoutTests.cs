@@ -14,9 +14,9 @@ public class GarlandLayoutTests
 
     /// <summary>A4 landscape, margin 8 mm, gap 4 mm: printable 281 × 194 mm.</summary>
     /// <remarks>Without arguments all images 60 mm high (only a height limit).</remarks>
-    private static LayoutOptions Garland(double? height = 60, int rows = 0, bool shrink = true,
+    private static LayoutOptions Garland(double? height = 60, int rows = 0,
         PageOrientation orientation = PageOrientation.Landscape, bool vertical = false, double? width = null) =>
-        new(A4, orientation, 8, 4, AllowRotation: true, PackingMode.Garland, shrink, width, height, rows,
+        new(A4, orientation, 8, 4, AllowRotation: true, PackingMode.Garland, width, height, rows,
             GarlandVertical: vertical);
 
     /// <summary>Horizontal lines: their distance from the top edge.</summary>
@@ -107,11 +107,9 @@ public class GarlandLayoutTests
     }
 
     [Fact]
-    public void TooHigh_WithoutShrink_IsReported_WithShrink_FillsTheHeight()
+    public void TooHigh_IsShrunk_FillsTheHeight()
     {
-        Assert.Equal(3, PrintLayout.Arrange(Photos(3), Garland(height: 250, shrink: false)).NotPlaced.Count);
-
-        var r = PrintLayout.Arrange(Photos(3), Garland(height: 250, shrink: true));
+        var r = PrintLayout.Arrange(Photos(3), Garland(height: 250));
         Assert.Empty(r.NotPlaced);
         Assert.All(r.Pages.SelectMany(p => p.Placements), p => Assert.Equal(194, p.Height, 6));
     }

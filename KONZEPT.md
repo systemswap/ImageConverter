@@ -207,7 +207,9 @@ seinen Namen in allen Sprachen.
 - **Druckrand berücksichtigen:** nichts in den Bereich legen, den der Drucker nicht
   bedrucken kann; zusätzlich einstellbarer eigener Rand.
 - Papierformat (A4, A5, A3, Letter, 10×15 …), Hoch-/Querformat, Anzahl Kopien.
-- Bild größer als die bedruckbare Fläche: Hinweis plus Option „auf Seite verkleinern".
+- Bild größer als die bedruckbare Fläche: wird immer so weit verkleinert, dass es passt (der Haken „Zu große Bilder
+  verkleinern“ ist seit 0.12.45 beta weg – ein nicht gedrucktes Bild wollte niemand). Ein Hinweis kommt nur noch, wenn der Rand
+  keinen Platz lässt oder eine Größe ungültig ist.
 - **Seitenvorschau** mit Rand und Anordnung, bevor gedruckt wird.
 - **Zentrieren** (0.12.39 beta), zwei Haken, voreingestellt an, für Mehrere pro Seite und Girlande: die Bilder **zueinander**
   ausgerichtet, nicht auf dem Blatt (die Lage auf dem Blatt bleibt: Mehrere pro Seite links oben am Rand, Girlande als Block in

@@ -182,7 +182,6 @@ public partial class PrintDialogViewModel : ViewModelBase
 
     /// <summary>Images side by side on a common horizontal centre line (otherwise aligned at the top).</summary>
     [ObservableProperty] public partial bool CenterVertically { get; set; } = true;
-    [ObservableProperty] public partial bool ShrinkToFit { get; set; } = true;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowCutMarks))]
     public partial bool CutMarks { get; set; } = true;
@@ -243,7 +242,6 @@ public partial class PrintDialogViewModel : ViewModelBase
     partial void OnAllowRotationChanged(bool value) => Relayout();
     partial void OnCenterHorizontallyChanged(bool value) => Relayout();
     partial void OnCenterVerticallyChanged(bool value) => Relayout();
-    partial void OnShrinkToFitChanged(bool value) => Relayout();
     partial void OnMaxWidthMmChanged(decimal? value) => Relayout();
     partial void OnMaxHeightMmChanged(decimal? value) => Relayout();
     partial void OnSizeChoiceChanged(string value) => Relayout();
@@ -384,7 +382,6 @@ public partial class PrintDialogViewModel : ViewModelBase
             GarlandLabel => PackingMode.Garland,
             _ => PackingMode.CutFriendly,
         },
-        ShrinkToFit,
         HasSizeLimit ? (double?)MaxWidthMm : null,
         HasSizeLimit ? (double?)MaxHeightMm : null,
         int.TryParse(GarlandRows, out var rows) ? rows : 0,
@@ -405,8 +402,8 @@ public partial class PrintDialogViewModel : ViewModelBase
         var missing = layout.NotPlaced.Count;
         Problem = missing == 0 ? null
             : missing == 1
-                ? Tr.T("1 Bild ist größer als die bedruckbare Fläche — „Zu große Bilder verkleinern“ einschalten oder größeres Papier wählen.")
-                : Tr.T("{0} Bilder sind größer als die bedruckbare Fläche — „Zu große Bilder verkleinern“ einschalten oder größeres Papier wählen.", missing);
+                ? Tr.T("1 Bild passt nicht auf die Seite — Rand oder Größe prüfen.")
+                : Tr.T("{0} Bilder passen nicht auf die Seite — Rand oder Größe prüfen.", missing);
 
         PreviousPageCommand.NotifyCanExecuteChanged();
         NextPageCommand.NotifyCanExecuteChanged();
