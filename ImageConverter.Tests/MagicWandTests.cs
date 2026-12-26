@@ -47,12 +47,12 @@ public class MagicWandTests
     [Fact]
     public void Contiguous_SelectsOnlyTheClickedSquare_WholeImageBoth()
     {
-        var one = MagicWand.Area(Image, 12, 12, 20, contiguous: true, sample: 1, smooth: false);
+        var one = MagicWand.Area(Image, 12, 12, 20, contiguous: true, sample: 1);
         Assert.Equal(200, Count(one));
         Assert.Equal(1f, one[12 * W + 15]);
         Assert.Equal(0f, one[12 * W + 45]);
 
-        var both = MagicWand.Area(Image, 12, 12, 20, contiguous: false, sample: 1, smooth: false);
+        var both = MagicWand.Area(Image, 12, 12, 20, contiguous: false, sample: 1);
         Assert.Equal(400, Count(both));
         Assert.Equal(1f, both[12 * W + 45]);
     }
@@ -61,11 +61,11 @@ public class MagicWandTests
     public void Tolerance_DecidesWhetherTheDarkerStripeBelongs()
     {
         // grey 0.8 against 0.72: Oklab distance 0.064 (tolerance 26 accepts 0.0676, 25 only 0.0625)
-        var strict = MagicWand.Area(Image, 2, 2, 25, contiguous: true, sample: 1, smooth: false);
-        var loose = MagicWand.Area(Image, 2, 2, 26, contiguous: true, sample: 1, smooth: false);
+        var strict = MagicWand.Area(Image, 2, 2, 25, contiguous: true, sample: 1);
+        var loose = MagicWand.Area(Image, 2, 2, 26, contiguous: true, sample: 1);
         Assert.Equal(W * 34 - 400, Count(strict));
         Assert.Equal(W * H - 400, Count(loose));
-        Assert.Equal(1f, MagicWand.Area(Image, 2, 2, 0, contiguous: true, sample: 1, smooth: false)[3 * W + 3]);   // exactly the same colour
+        Assert.Equal(1f, MagicWand.Area(Image, 2, 2, 0, contiguous: true, sample: 1)[3 * W + 3]);   // exactly the same colour
     }
 
     [Fact]
@@ -74,8 +74,8 @@ public class MagicWandTests
         // At the edge of the stripe a 5 × 5 square is mixed (2 rows 0.8, 3 rows 0.72): its mean lies between both greys
         // (0.038 and 0.026 away), so a tolerance that takes only the stripe from a single pixel (0.064 away from the
         // background) takes both
-        var single = MagicWand.Area(Image, 2, 34, 22, contiguous: true, sample: 1, smooth: false);
-        var mean = MagicWand.Area(Image, 2, 34, 22, contiguous: true, sample: 5, smooth: false);
+        var single = MagicWand.Area(Image, 2, 34, 22, contiguous: true, sample: 1);
+        var mean = MagicWand.Area(Image, 2, 34, 22, contiguous: true, sample: 5);
         Assert.Equal(W * 6, Count(single));
         Assert.Equal(W * H - 400, Count(mean));
     }
@@ -83,10 +83,10 @@ public class MagicWandTests
     [Fact]
     public void ClickOutside_SelectsNothing_TheClickedPixelAlways()
     {
-        Assert.Equal(0, Count(MagicWand.Area(Image, -1, 5, 100, true, 1, false)));
-        Assert.Equal(0, Count(MagicWand.Area(Image, W, 5, 100, true, 1, false)));
+        Assert.Equal(0, Count(MagicWand.Area(Image, -1, 5, 100, true, 1)));
+        Assert.Equal(0, Count(MagicWand.Area(Image, W, 5, 100, true, 1)));
         // a 5 × 5 square at the corner of a red square averages red and grey; the clicked pixel still counts
-        var corner = MagicWand.Area(Image, 10, 10, 0, contiguous: true, sample: 5, smooth: false);
+        var corner = MagicWand.Area(Image, 10, 10, 0, contiguous: true, sample: 5);
         Assert.Equal(1f, corner[10 * W + 10]);
     }
 
@@ -95,31 +95,77 @@ public class MagicWandTests
     {
         WandStep Click(WandOp op, int x, int y, bool contiguous = true) => new(op, x, y, 20, contiguous, 1);
 
-        var add = MagicWand.Select(Image, [Click(WandOp.New, 12, 12), Click(WandOp.Add, 42, 12)], Same, false);
+        var add = MagicWand.Select(Image, [Click(WandOp.New, 12, 12), Click(WandOp.Add, 42, 12)], Same);
         Assert.Equal(400, Count(add));
-        var subtract = MagicWand.Select(Image, [Click(WandOp.New, 12, 12, contiguous: false), Click(WandOp.Subtract, 42, 12)], Same, false);
+        var subtract = MagicWand.Select(Image, [Click(WandOp.New, 12, 12, contiguous: false), Click(WandOp.Subtract, 42, 12)], Same);
         Assert.Equal(200, Count(subtract));
         Assert.Equal(1f, subtract[12 * W + 12]);
-        var inverted = MagicWand.Select(Image, [Click(WandOp.New, 12, 12), WandStep.Inverted], Same, false);
+        var inverted = MagicWand.Select(Image, [Click(WandOp.New, 12, 12), WandStep.Inverted], Same);
         Assert.Equal(W * H - 200, Count(inverted));
-        var fresh = MagicWand.Select(Image, [Click(WandOp.New, 12, 12), Click(WandOp.New, 2, 2)], Same, false);
+        var fresh = MagicWand.Select(Image, [Click(WandOp.New, 12, 12), Click(WandOp.New, 2, 2)], Same);
         Assert.Equal(0f, fresh[12 * W + 12]);
         // starting with "add" or "invert": from nothing selected
-        Assert.Equal(W * H, Count(MagicWand.Select(Image, [WandStep.Inverted], Same, false)));
-        Assert.Equal(200, Count(MagicWand.Select(Image, [Click(WandOp.Add, 42, 12)], Same, false)));
+        Assert.Equal(W * H, Count(MagicWand.Select(Image, [WandStep.Inverted], Same)));
+        Assert.Equal(200, Count(MagicWand.Select(Image, [Click(WandOp.Add, 42, 12)], Same)));
+    }
+
+    /// <summary>White on the left (x &lt; 20), one column 30 % black (x = 20, as anti-aliased text), black from x = 21 on.</summary>
+    private static WandImage TextEdge(float mixed = 0.7f)
+    {
+        const int w = 40, h = 20;
+        var rgb = new float[w * h * 3];
+        for (var y = 0; y < h; y++)
+        for (var x = 0; x < w; x++)
+        {
+            var v = x < 20 ? 1f : x == 20 ? mixed : 0f;
+            var i = (y * w + x) * 3;
+            (rgb[i], rgb[i + 1], rgb[i + 2]) = (v, v, v);
+        }
+        return new WandImage(rgb, w, h);
     }
 
     [Fact]
-    public void Smooth_SoftensOnlyTheEdge()
+    public void Matte_GivesAntiAliasedPixels_TheirShareOfBackground()
     {
-        var hard = MagicWand.Area(Image, 12, 12, 20, contiguous: true, sample: 1, smooth: false);
-        var soft = MagicWand.Area(Image, 12, 12, 20, contiguous: true, sample: 1, smooth: true);
-        Assert.Equal(1f, soft[20 * W + 15]);                 // inside
-        Assert.Equal(0f, soft[20 * W + 25]);                 // outside, away from the edge
-        Assert.InRange(soft[20 * W + 10], 0.5f, 0.99f);      // edge pixel inside: 6 of 9
-        Assert.InRange(soft[20 * W + 9], 0.01f, 0.5f);       // edge pixel outside: 3 of 9
-        Assert.Equal(4f / 9, soft[10 * W + 10], 5);          // corner: 4 of 9
-        Assert.Equal(hard.Sum(), soft.Sum(), 3);             // the area stays (a 3 × 3 mean along the edge)
+        var image = TextEdge();
+        var selection = MagicWand.Select(image, [new WandStep(WandOp.New, 2, 2, 30, true, 1)], Same);
+        Assert.Equal(0f, selection[10 * 40 + 20]);                     // the mixed column is beyond the tolerance
+        var matte = MagicWand.Matte(selection, image, 30);
+        float At(int x) => matte[10 * 40 + x];
+        Assert.Equal(0.7f, At(20), 2);                                  // 70 % white: 70 % background (a 3 × 3 share gave 1/3)
+        Assert.Equal(1f, At(19), 3);                                    // white next to the edge stays background
+        Assert.Equal(0f, At(21), 3);                                    // black next to the edge stays subject
+        Assert.Equal(1f, At(5));
+        Assert.Equal(0f, At(30));
+        Assert.Equal(0.7f, matte[0 * 40 + 20], 2);                      // also at the image border
+    }
+
+    [Fact]
+    public void Matte_KeepsNoiseFaint_ButRealDetailsSubject()
+    {
+        // A single pixel the wand left out: slightly darker (noise) stays almost background, as the share of its neighbours;
+        // black (a real detail) stays subject
+        foreach (var (value, low, high) in new[] { (0.72f, 0.8f, 0.9f), (0f, 0f, 0.01f) })
+        {
+            var rgb = Scene();
+            var i = (20 * W + 30) * 3;
+            (rgb[i], rgb[i + 1], rgb[i + 2]) = (value, value, value);
+            var image = new WandImage(rgb, W, H);
+            var selection = MagicWand.Select(image, [new WandStep(WandOp.New, 2, 2, 20, true, 1)], Same);
+            Assert.Equal(0f, selection[20 * W + 30]);
+            var matte = MagicWand.Matte(selection, image, 20);
+            Assert.InRange(matte[20 * W + 30], low, high);
+            Assert.InRange(matte[20 * W + 31], 8f / 9 - 0.001f, 1f);    // its neighbours: background
+        }
+    }
+
+    [Fact]
+    public void Matte_RejectsAnotherSize_AndTakesTheLargestTolerance()
+    {
+        Assert.Throws<ArgumentException>(() => MagicWand.Matte(new float[3], Image, 30));
+        Assert.Equal(MagicWand.DefaultTolerance, MagicWand.Tolerance([]));
+        Assert.Equal(MagicWand.DefaultTolerance, MagicWand.Tolerance([WandStep.Inverted]));
+        Assert.Equal(45, MagicWand.Tolerance([new(WandOp.New, 1, 1, 20, true, 1), WandStep.Inverted, new(WandOp.Subtract, 1, 1, 45, true, 1)]));
     }
 
     [Fact]
@@ -138,13 +184,9 @@ public class MagicWandTests
         AssertSame(steps);
         steps.RemoveRange(1, steps.Count - 1);
         AssertSame(steps);
-        Assert.Equal(new float[W * H], selector.Select([], true));
+        Assert.Equal(new float[W * H], selector.Select([]));
 
-        void AssertSame(List<WandStep> s)
-        {
-            foreach (var smooth in new[] { false, true })
-                Assert.Equal(MagicWand.Select(Image, s, Same, smooth), selector.Select(s, smooth));
-        }
+        void AssertSame(List<WandStep> s) => Assert.Equal(MagicWand.Select(Image, s, Same), selector.Select(s));
     }
 
     [Fact]
@@ -170,6 +212,14 @@ public class MagicWandTests
         return img;
     }
 
+    /// <summary>The selection of one click with its edge following the photo, as it is applied with a hard edge.</summary>
+    private static float[] WandMatte(BackgroundMask mask, SourceRect region, double x, double y, double tolerance)
+    {
+        var image = new WandImage(mask.Guide, mask.Width, mask.Height);
+        var selection = MagicWand.Select(image, [new WandStep(WandOp.New, x, y, tolerance, true, 1)], (px, py) => BackgroundRemover.ToWorkGrid(region, px, py));
+        return MagicWand.Matte(selection, image, tolerance);
+    }
+
     [Fact]
     public void WithoutModel_TheSelectionBecomesTransparent_TheRestStaysExactly()
     {
@@ -177,9 +227,7 @@ public class MagicWandTests
         var region = new SourceRect(0, 0, 300, 200);
         var mask = BackgroundRemover.Plain(img, region);
         Assert.All(mask.Alpha, a => Assert.Equal(1f, a));
-        var selection = MagicWand.Select(new WandImage(mask.Guide, mask.Width, mask.Height), [new WandStep(WandOp.New, 5, 5, 20, true, 1)],
-            (x, y) => BackgroundRemover.ToWorkGrid(region, x, y), smooth: true);
-        var marked = BackgroundRemover.WithoutSelection(mask, selection);
+        var marked = BackgroundRemover.WithoutSelection(mask, WandMatte(mask, region, 5, 5, 20));
         var alpha = BackgroundRemover.Edit(marked, [], null);
         using var result = BackgroundRemover.Compose(img, marked, alpha, BackgroundMode.Transparent, 0, CancellationToken.None);
 
@@ -244,9 +292,7 @@ public class MagicWandTests
         using var img = Photo(300, 200);                               // the red square spans x 100 … 199, y 66 … 132
         var region = new SourceRect(0, 0, 300, 200);
         var mask = BackgroundRemover.Plain(img, region);
-        var selection = MagicWand.Select(new WandImage(mask.Guide, mask.Width, mask.Height), [new WandStep(WandOp.New, 5, 5, 20, true, 1)],
-            (x, y) => BackgroundRemover.ToWorkGrid(region, x, y), smooth: true);
-        var soft = MagicWand.Feather(selection, mask.Width, mask.Height, 20);
+        var soft = MagicWand.Feather(WandMatte(mask, region, 5, 5, 20), mask.Width, mask.Height, 20);
         var marked = BackgroundRemover.WithoutSelection(mask, soft);
         var alpha = BackgroundRemover.Edit(marked, [], null);
 
@@ -272,6 +318,78 @@ public class MagicWandTests
         int Step(int[] row, int x) => row[(x + 1) * 4 + 3] - row[x * 4 + 3];
         Assert.InRange(Step(set, 99) - Step(set, 98), -0.02 * 65535, 0.02 * 65535);   // across the colour edge the ramp goes on evenly
         Assert.True(Step(refined, 99) - Step(refined, 98) > 0.1 * 65535);             // refined: a jump there
+    }
+
+    [Fact]
+    public void HardEdge_FollowsThePhoto_WithoutAVeilAroundDarkText()
+    {
+        // White with a black bar (x 1000.3 … 1006.8) and a thin line (x 1100.4 … 1101.9), anti-aliased, rows 4 … 59, on an
+        // image twice as wide as the working grid – as text on a large photo. The selection with a 3 × 3 share at its edge
+        // left the white beside the bar up to a fifth opaque, about 18 pixels wide (No. 137).
+        const int w = 4096, h = 64;
+        static double Cover(int x, double from, double to) => Math.Clamp(Math.Min(x + 1, to) - Math.Max(x, from), 0, 1);
+        using var img = new MagickImage(MagickColors.White, w, h) { Depth = 16 };
+        var data = new ushort[w * h * 3];
+        for (var y = 0; y < h; y++)
+        for (var x = 0; x < w; x++)
+        {
+            var ink = y is >= 4 and < 60 ? Cover(x, 1000.3, 1006.8) + Cover(x, 1100.4, 1101.9) : 0;
+            data[(y * w + x) * 3] = data[(y * w + x) * 3 + 1] = data[(y * w + x) * 3 + 2] = (ushort)Math.Round((1 - ink) * 65535);
+        }
+        using (var pixels = img.GetPixelsUnsafe()) pixels.SetArea(0, 0, w, h, data);
+        var region = new SourceRect(0, 0, w, h);
+        var mask = BackgroundRemover.Plain(img, region);
+        Assert.Equal(2048, mask.Width);
+        var marked = BackgroundRemover.WithoutSelection(mask, WandMatte(mask, region, 5, 5, 30));
+        using var result = BackgroundRemover.Compose(img, marked, BackgroundRemover.Edit(marked, [], null), BackgroundMode.Transparent, 0, CancellationToken.None);
+        using var res = result.GetPixelsUnsafe();
+        var rgba = res.ToShortArray(0, h / 2, w, 1, "RGBA")!;
+        double Alpha(int x) => rgba[x * 4 + 3] / 65535.0;
+
+        for (var d = 2; d <= 20; d++)
+        {
+            Assert.InRange(Alpha(1006 + d), 0, 0.01);                   // no veil right of the bar …
+            Assert.InRange(Alpha(1000 - d), 0, 0.01);                   // … nor left of it
+            Assert.InRange(Alpha(1101 + d), 0, 0.01);                   // nor around the thin line
+        }
+        Assert.InRange(Alpha(1000), 0.62, 0.78);                        // the anti-aliased pixels keep their share (0.7, 0.8)
+        Assert.InRange(Alpha(1006), 0.72, 0.88);
+        Assert.InRange(Alpha(1003), 0.99, 1);
+        Assert.InRange(rgba[1003 * 4], 0, 300);                         // and black stays black
+        // The thin line is narrower than a pixel of the grid: its darkest pixels there count as the subject colour, so it
+        // comes out a little stronger (0.6 and 0.9 become about 0.9 and 1), but as sharp
+        Assert.InRange(Alpha(1100), 0.5, 0.95);
+        Assert.InRange(Alpha(1101), 0.85, 1);
+    }
+
+    [Fact]
+    public void HardEdge_BetweenTwoColours_HasNoVeil_TheGuideNoForeignColours()
+    {
+        // Green with a red block from x = 900 on, 3000 px wide (grid 2048): reduced with Lanczos, the guide overshot beside
+        // the edge into colours beyond green and red, and 2 to 4 % of the green stayed beside the block (No. 137)
+        const int w = 3000, h = 60;
+        using var img = new MagickImage(MagickColors.White, w, h) { Depth = 16 };
+        var data = new ushort[w * h * 3];
+        ushort[] green = [11308, 35466, 14906], red = [53456, 8224, 8224];
+        for (var y = 0; y < h; y++)
+        for (var x = 0; x < w; x++)
+            for (var c = 0; c < 3; c++) data[(y * w + x) * 3 + c] = x >= 900 && y is >= 10 and < 50 ? red[c] : green[c];
+        using (var pixels = img.GetPixelsUnsafe()) pixels.SetArea(0, 0, w, h, data);
+        var region = new SourceRect(0, 0, w, h);
+        var mask = BackgroundRemover.Plain(img, region);
+        for (var i = 0; i < mask.Guide.Length; i++)
+        {
+            var c = i % 3;
+            Assert.InRange(mask.Guide[i] * 65535, Math.Min(green[c], red[c]) - 2, Math.Max(green[c], red[c]) + 2);
+        }
+
+        var marked = BackgroundRemover.WithoutSelection(mask, WandMatte(mask, region, 5, 5, 30));
+        using var result = BackgroundRemover.Compose(img, marked, BackgroundRemover.Edit(marked, [], null), BackgroundMode.Transparent, 0, CancellationToken.None);
+        using var res = result.GetPixelsUnsafe();
+        var rgba = res.ToShortArray(0, h / 2, w, 1, "RGBA")!;
+        double Alpha(int x) => rgba[x * 4 + 3] / 65535.0;
+        for (var x = 870; x < 899; x++) Assert.InRange(Alpha(x), 0, 0.015);
+        for (var x = 901; x < 930; x++) Assert.InRange(Alpha(x), 0.985, 1);
     }
 
     [Fact]

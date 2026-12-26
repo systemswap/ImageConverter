@@ -3319,3 +3319,45 @@ Test oder Nachweis.
   (Parameter `soft`). **Test:** `MagicWandTests.Feather_LetsSinglePixelsFade_InsteadOfGrowingAnEdgeAroundThem` (alter Entwurf:
   0,46 statt ≥ 0,98), `…Feather_FadesOverTheGivenWidth_HalfInsideHalfOutside`, `…SoftEdge_IsTakenAsSet_…`; Prüfprogramm
   `zauberstab-tempo` (Anteil bleibt 99,9 %).
+
+## 137. Zauberstab: bei weichem Rand 0 heller Schleier um Schrift (Kantenverfeinerung mit unpassender Auswahl)
+
+- **Entdeckt:** 26.12.2026 in 0.12.45-beta, vom Benutzer gemeldet („bei Schrift trotzdem unscharf“, weicher Rand auf 0 px;
+  benutzt ohne Modell zum Entfernen und Unscharfmachen). Die Kante war seit dem Zauberstab (0.12.43-beta) so. **Behoben:**
+  0.12.46-beta.
+- **Was:** Nach „Auswahl entfernen“ blieb um dunkle Schrift auf hellem Grund ein heller Schleier stehen: Der Hintergrund neben
+  den Buchstaben bis 20 % deckend, auf einem 24-MP-Foto etwa 18 px breit, bei kleinen Bildern noch 6 px – die Schrift wirkte
+  unscharf, obwohl der Regler auf 0 stand. Beim Unscharfmachen derselbe Kranz, in dem das scharfe Foto durchschien. Auf großen
+  Bildern bewirkte außerdem ein weicher Rand von 1–2 px gar nichts (kleiner als ein Pixel des Rechenrasters).
+- **Warum:** Bei 0 gab die Auswahl den Pixeln an ihrer Kante den Anteil ausgewählter Nachbarn (3 × 3), sonst 1 oder 0. Der
+  Guided Filter in `Compose` passt die Maske linear an die Farben der Führung an. An den geglätteten Buchstabenrändern passte
+  das nicht (ein zu 70 % weißer Pixel bekam 1/3 oder 0 statt 0,7); der Filter verteilte den Fehler über sein ganzes Fenster
+  (σ 2 Rasterpixel, Reichweite etwa 3σ) – auf dem 24-MP-Raster also 18 Pixel des Fotos. Zweite, kleinere Ursache: Die Führung
+  wurde mit Lanczos verkleinert; neben harten Kanten zwischen zwei Farben schoss sie über in Farben, die das Foto nicht hat, und
+  auch mit passender Auswahl blieben dort 2–4 % auf 7 px stehen (Schwarz auf Weiß fiel nicht auf: dort schneidet der
+  Wertebereich das Überschießen ab).
+- **Wie gefunden:** Nachgestellt mit Schrift, Balken und Linien auf 24 MP und auf 1500 × 1000 (Prüfprogramm im lokalen
+  Testordner). Die Kantenverfeinerung mit der aus dem Foto berechneten Deckung als Eingabe ergab Kantenfehler 0,013 statt 0,106 –
+  also lag der Fehler in der Eingabe, nicht im Filter (σ 1 oder ε 10⁻⁵ änderten wenig).
+- **Lösung:** `MagicWand.Matte` gibt den Pixeln zu beiden Seiten der Grenze den Anteil Hintergrund, den ihre Farbe zeigt:
+  Hintergrundfarbe = Mittel der ausgewählten Pixel im 7 × 7-Feld, Motivfarbe = Mittel der nicht ausgewählten, die am weitesten
+  davon entfernt sind (ab drei Vierteln des größten Abstands), Anteil = Lage auf der Strecke in sRGB (dem Raum des Filters). Weicht
+  die Motivfarbe kaum mehr als die Toleranz vom Hintergrund ab (Rauschen, Verlauf), bleibt der 3 × 3-Anteil, dazwischen wird
+  übergeblendet. `BackgroundRemover.Guide` verkleinert mit Kastenfilter. Gemessen (Schrift auf Weiß, 24 MP): Kantenfehler
+  0,106 → 0,014, Schleier im Mittel 0,015 → 0,001; Grün gegen Rot (3000 × 2000): Rest neben der Kante 0,18 → 0,008, innen
+  0,96 → 0,99; starkes Rauschen: gleich viele blasse Punkte wie vorher. Mit Modell (BiRefNet lite, Rechteckkante) durch die
+  Führung außen 59 → 52, innen fehlend 37 → 22. Ein weicher Rand ist mindestens ein Rasterpixel breit (`FeatherMinimum`, 3 px auf
+  24 MP); schmalere Werte rasten auf 0 oder diesen Wert, die Anzeige zeigt, was gerechnet wird. Der weiche Rand zeichnet die
+  fotogenaue Kante weich (`Edge`, früher `Soften` auf der rohen Auswahl). Die Glättung der Auswahl (`smooth`) entfiel.
+  Verworfen: σ oder ε des Filters verkleinern (kaum Wirkung, die Eingabe blieb falsch); ohne Schwelle für Rauschen (aus
+  einzelnen Rauschpixeln wurden deckende Punkte bis 0,98 statt 0,34); die Kante ohne Filter direkt in voller Auflösung schneiden
+  (müsste Zauberstab und Maske neu aufteilen, das Ergebnis mit passender Eingabe ist schon so gut wie ideal).
+- **Nicht tun:** dem Guided Filter eine harte oder räumlich gemittelte Auswahl geben und auf die Verfeinerung hoffen; eine
+  Führung für einen linearen Filter mit überschießendem Filter verkleinern; Kanten nur an Schwarz auf Weiß prüfen.
+- **Grenze:** Wo das Foto keine Kante hat (mitten in einem Verlauf), macht der Filter aus dem Schnitt weiter einen Übergang über
+  sein Fenster; Striche dünner als ein Rasterpixel kommen etwas kräftiger heraus (0,6 → 0,9), bleiben aber scharf.
+- **Wo im Code:** `MagicWand.Matte`, `MagicWand.Tolerance`, `WandImage.Rgb`; `BackgroundRemover.Guide`, `RegionRgb`;
+  `BackgroundViewModel.Edge`, `FeatherMinimum`, `OnWandFeatherChanged`. **Test:** `MagicWandTests.HardEdge_FollowsThePhoto_WithoutAVeilAroundDarkText`
+  (alte Auswahl: Schleier 0,08 statt ≤ 0,01), `…HardEdge_BetweenTwoColours_HasNoVeil_TheGuideNoForeignColours` (Lanczos:
+  Führung jenseits von Grün), `…Matte_GivesAntiAliasedPixels_TheirShareOfBackground`, `…Matte_KeepsNoiseFaint_ButRealDetailsSubject`;
+  Prüfprogramm „zauberstab“ (Export bei 0 px: 899 → 0,008, 900 → 0,988; Regler rastet von 1 auf 2 px).

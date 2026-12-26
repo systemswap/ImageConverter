@@ -31,7 +31,7 @@ public sealed record WandStep(WandOp Op, double X, double Y, double Tolerance, b
     public static WandStep Inverted { get; } = new(WandOp.Invert, 0, 0, 0, false, 1);
 }
 
-/// <summary>The colours of an image prepared for the magic wand: Oklab per pixel.</summary>
+/// <summary>The colours of an image prepared for the magic wand: Oklab per pixel, and the sRGB values it came from.</summary>
 /// <remarks>
 /// Oklab is perceptually uniform: one tolerance selects about as much in dark areas as in light ones and in grey as in
 /// saturated colours. Differences per RGB channel select far more in the shadows than one sees, and more in some hues than
@@ -42,7 +42,8 @@ public sealed class WandImage
     private readonly float[] _lab;
 
     /// <summary>Converts an image to Oklab.</summary>
-    /// <param name="rgb">Pixels as interleaved R, G, B, sRGB 0 … 1, row by row.</param>
+    /// <param name="rgb">Pixels as interleaved R, G, B, sRGB 0 … 1, row by row; kept (not copied) for
+    /// <see cref="MagicWand.Matte"/> and must not be changed afterwards.</param>
     /// <param name="width">Width in pixels.</param>
     /// <param name="height">Height in pixels.</param>
     /// <exception cref="ArgumentException"><paramref name="rgb"/> does not hold width × height × 3 values.</exception>
@@ -51,6 +52,7 @@ public sealed class WandImage
         if (width <= 0 || height <= 0 || rgb.Length != (long)width * height * 3)
             throw new ArgumentException($"{rgb.Length} values for {width} × {height}", nameof(rgb));
         (Width, Height) = (width, height);
+        Rgb = rgb;
         _lab = new float[rgb.Length];
         Parallel.For(0, height, y =>
         {
@@ -67,6 +69,9 @@ public sealed class WandImage
 
     /// <summary>Gets the colours as interleaved L, a, b.</summary>
     internal float[] Lab => _lab;
+
+    /// <summary>Gets the colours as given: interleaved R, G, B, sRGB 0 … 1.</summary>
+    internal float[] Rgb { get; }
 }
 
 /// <summary>
@@ -74,9 +79,9 @@ public sealed class WandImage
 /// every such pixel; clicks add to or take away from the selection. See docs/KI-HINTERGRUND.md, „Zauberstab“.
 /// </summary>
 /// <remarks>
-/// A selection is a value 0 … 1 per pixel (1 = selected); in between only at a smoothed edge. Every pixel is compared with
-/// the colour at the click (mean of the sample square), not with its neighbours: comparing neighbours would creep through
-/// slow gradients into the whole image.
+/// A selection is a value 0 … 1 per pixel (1 = selected): the clicks select whole pixels, values in between come from the
+/// edge treatment (<see cref="Matte"/>, <see cref="Feather"/>). Every pixel is compared with the colour at the click (mean of
+/// the sample square), not with its neighbours: comparing neighbours would creep through slow gradients into the whole image.
 /// </remarks>
 public static class MagicWand
 {
@@ -103,9 +108,8 @@ public static class MagicWand
     /// <param name="tolerance">0 … 100 (<see cref="Threshold"/>).</param>
     /// <param name="contiguous">Only pixels connected to the click by a path of accepted pixels (4 neighbours).</param>
     /// <param name="sample">Edge of the sample square (1, 3, 5 …); its mean colour is compared.</param>
-    /// <param name="smooth">Smooths the jagged edge: pixels at the edge get the share of selected pixels around them (3 × 3).</param>
-    /// <returns>0 … 1 per pixel, row by row (a new array).</returns>
-    public static float[] Area(WandImage image, int x, int y, double tolerance, bool contiguous, int sample, bool smooth)
+    /// <returns>0 or 1 per pixel, row by row (a new array).</returns>
+    public static float[] Area(WandImage image, int x, int y, double tolerance, bool contiguous, int sample)
     {
         int w = image.Width, h = image.Height;
         var result = new float[w * h];
@@ -168,7 +172,7 @@ public static class MagicWand
             });
             result[seed] = 1;
         }
-        return smooth ? Smooth(result, w, h) : result;
+        return result;
     }
 
     /// <summary>Combines a step's area with the selection so far.</summary>
@@ -201,22 +205,27 @@ public static class MagicWand
     /// <param name="image">Colours of the image.</param>
     /// <param name="steps">The steps, oldest first.</param>
     /// <param name="toGrid">Converts a click position of a step to a pixel of <paramref name="image"/>.</param>
-    /// <param name="smooth">Smooth edges (<see cref="Area"/>).</param>
-    /// <returns>0 … 1 per pixel (a new array).</returns>
-    public static float[] Select(WandImage image, IReadOnlyList<WandStep> steps, Func<double, double, (int X, int Y)> toGrid, bool smooth)
+    /// <returns>0 or 1 per pixel (a new array).</returns>
+    public static float[] Select(WandImage image, IReadOnlyList<WandStep> steps, Func<double, double, (int X, int Y)> toGrid)
     {
         var selection = new float[image.Width * image.Height];
-        foreach (var step in steps) selection = Apply(image, selection, step, toGrid, smooth);
+        foreach (var step in steps) selection = Apply(image, selection, step, toGrid);
         return selection;
     }
 
-    internal static float[] Apply(WandImage image, float[] selection, WandStep step, Func<double, double, (int X, int Y)> toGrid, bool smooth)
+    internal static float[] Apply(WandImage image, float[] selection, WandStep step, Func<double, double, (int X, int Y)> toGrid)
     {
         if (step.Op == WandOp.Invert) return Combine(selection, null, WandOp.Invert);
         if (!double.IsFinite(step.X) || !double.IsFinite(step.Y)) return step.Op == WandOp.New ? new float[selection.Length] : selection;
         var (x, y) = toGrid(step.X, step.Y);
-        return Combine(selection, Area(image, x, y, step.Tolerance, step.Contiguous, step.Sample, smooth), step.Op);
+        return Combine(selection, Area(image, x, y, step.Tolerance, step.Contiguous, step.Sample), step.Op);
     }
+
+    /// <summary>The largest tolerance of the clicks among the steps (<see cref="DefaultTolerance"/> without clicks).</summary>
+    /// <param name="steps">The steps of a selection.</param>
+    /// <returns>Tolerance 0 … 100.</returns>
+    public static double Tolerance(IReadOnlyList<WandStep> steps) =>
+        steps.Where(s => s.Op != WandOp.Invert).Select(s => s.Tolerance).DefaultIfEmpty(DefaultTolerance).Max();
 
     /// <summary>
     /// Softens the edge of a selection over a given width: across a straight border the value falls from 1 to 0 over exactly
@@ -296,25 +305,128 @@ public static class MagicWand
         });
     }
 
-    /// <summary>Share of selected pixels in the 3 × 3 square, for the pixels where it is mixed (the edge).</summary>
-    private static float[] Smooth(float[] binary, int w, int h)
+    // Matte: window around an edge pixel in which background and subject colour are looked up, and the contrast between them
+    // (in multiples of the tolerance's distance) from which on the edge follows the colours: below MatteTrustFrom the share
+    // of selected neighbours, from MatteTrustFull on the colours alone
+    private const int MatteRadius = 3;
+    private const float MatteTrustFrom = 1.5f, MatteTrustFull = 3f;
+    private const float MatteMinLimit = 0.02f;   // about the smallest visible Oklab difference
+
+    /// <summary>
+    /// Gives the edge of a selection the share of background that the colours of the image show there, so that the
+    /// refinement at the edges of the photo (<see cref="Ai.BackgroundRemover.Compose"/>) cuts as sharply as the photo is.
+    /// </summary>
+    /// <param name="selection">0 or 1 per pixel of <paramref name="image"/> (from <see cref="Select"/>; not modified).</param>
+    /// <param name="image">Colours the selection was computed on.</param>
+    /// <param name="tolerance">Tolerance of the clicks (<see cref="Tolerance(IReadOnlyList{WandStep})"/>): what differs from the
+    /// background by little more than it counts as noise, not as an edge.</param>
+    /// <returns>0 … 1 per pixel (a new array): 0 or 1 away from the edge, in between at it.</returns>
+    /// <exception cref="ArgumentException">The selection has another size than the image.</exception>
+    /// <remarks>
+    /// <para>The pixels on both sides of the border (3 × 3 neighbourhood mixed) are edge pixels. For each, the local background
+    /// colour B is the mean of the selected pixels within <see cref="MatteRadius"/>, the subject colour F the mean of the
+    /// unselected pixels there that differ most from B (at least three quarters of the largest difference: the core of a
+    /// stroke, or its darkest pixels where a stroke is thinner than the edge). The share of background is where the pixel's
+    /// colour lies on the line from F to B (sRGB, the space of the refinement): an anti-aliased pixel of text that is 30 %
+    /// background gets 0.3.</para>
+    /// <para>The refinement fits the selection linearly to the colours of the photo; a selection that is 1 or 0 at the mixed
+    /// pixels – or a spatial average there – does not fit, and the refinement spread the error as a bright veil about
+    /// 18 pixels wide around dark text on a 24-megapixel photo, also with a soft edge of 0 (No. 137). With shares that match
+    /// the colours, the cut follows the photo at full resolution and the veil is gone.</para>
+    /// <para>Where F differs from B by little more than the tolerance, the unselected pixels are noise or a gradient, not
+    /// an edge: there the share of selected pixels in the 3 × 3 neighbourhood is taken, which keeps single noise pixels that
+    /// the wand left out faint. Between <see cref="MatteTrustFrom"/> and <see cref="MatteTrustFull"/> times the tolerance's
+    /// distance the two are blended.</para>
+    /// </remarks>
+    public static float[] Matte(float[] selection, WandImage image, double tolerance)
     {
-        var result = (float[])binary.Clone();
+        int w = image.Width, h = image.Height;
+        if (selection.Length != w * h) throw new ArgumentException($"{selection.Length} ≠ {w * h}", nameof(selection));
+        var lab = image.Lab;
+        var rgb = image.Rgb;
+        var limit = Math.Max(Threshold(tolerance), MatteMinLimit);
+        var result = new float[w * h];
         Parallel.For(0, h, y =>
         {
             int y0 = Math.Max(0, y - 1), y1 = Math.Min(h - 1, y + 1);
+            int wy0 = Math.Max(0, y - MatteRadius), wy1 = Math.Min(h - 1, y + MatteRadius);
             for (var x = 0; x < w; x++)
             {
+                var i = y * w + x;
                 int x0 = Math.Max(0, x - 1), x1 = Math.Min(w - 1, x + 1);
-                float sum = 0;
-                var n = 0;
+                int selected = 0, n = 0;
                 for (var yy = y0; yy <= y1; yy++)
                 for (var xx = x0; xx <= x1; xx++, n++)
-                    sum += binary[yy * w + xx];
-                if (sum > 0 && sum < n) result[y * w + x] = sum / n;
+                    if (selection[yy * w + xx] >= 0.5f) selected++;
+                if (selected == 0 || selected == n)
+                {
+                    result[i] = selected == 0 ? 0 : 1;
+                    continue;
+                }
+                var share = selected / (float)n;
+
+                // Background: mean of the selected pixels around
+                int wx0 = Math.Max(0, x - MatteRadius), wx1 = Math.Min(w - 1, x + MatteRadius);
+                double bL = 0, bA = 0, bB = 0, bR = 0, bG = 0, bBl = 0;
+                int bn = 0;
+                for (var yy = wy0; yy <= wy1; yy++)
+                for (var xx = wx0; xx <= wx1; xx++)
+                {
+                    var j = yy * w + xx;
+                    if (selection[j] < 0.5f) continue;
+                    var k = j * 3;
+                    (bL, bA, bB) = (bL + lab[k], bA + lab[k + 1], bB + lab[k + 2]);
+                    (bR, bG, bBl) = (bR + rgb[k], bG + rgb[k + 1], bBl + rgb[k + 2]);
+                    bn++;
+                }
+                (bL, bA, bB, bR, bG, bBl) = (bL / bn, bA / bn, bB / bn, bR / bn, bG / bn, bBl / bn);
+
+                // Subject: the unselected pixels around that differ most from the background
+                double most = 0;
+                for (var yy = wy0; yy <= wy1; yy++)
+                for (var xx = wx0; xx <= wx1; xx++)
+                {
+                    var j = yy * w + xx;
+                    if (selection[j] >= 0.5f) continue;
+                    var d = Distance2(lab, j * 3, bL, bA, bB);
+                    if (d > most) most = d;
+                }
+                var cut = most * (0.75 * 0.75);
+                double fL = 0, fA = 0, fB = 0, fR = 0, fG = 0, fBl = 0;
+                var fn = 0;
+                for (var yy = wy0; yy <= wy1; yy++)
+                for (var xx = wx0; xx <= wx1; xx++)
+                {
+                    var j = yy * w + xx;
+                    if (selection[j] >= 0.5f || Distance2(lab, j * 3, bL, bA, bB) < cut) continue;
+                    var k = j * 3;
+                    (fL, fA, fB) = (fL + lab[k], fA + lab[k + 1], fB + lab[k + 2]);
+                    (fR, fG, fBl) = (fR + rgb[k], fG + rgb[k + 1], fBl + rgb[k + 2]);
+                    fn++;
+                }
+                (fL, fA, fB, fR, fG, fBl) = (fL / fn, fA / fn, fB / fn, fR / fn, fG / fn, fBl / fn);
+
+                var contrast = Math.Sqrt((fL - bL) * (fL - bL) + (fA - bA) * (fA - bA) + (fB - bB) * (fB - bB)) / limit;
+                var trust = (float)Math.Clamp((contrast - MatteTrustFrom) / (MatteTrustFull - MatteTrustFrom), 0, 1);
+                double uR = bR - fR, uG = bG - fG, uB = bBl - fBl;
+                var length = uR * uR + uG * uG + uB * uB;
+                if (trust <= 0 || length < 1e-8)
+                {
+                    result[i] = share;
+                    continue;
+                }
+                var o = i * 3;
+                var background = (float)Math.Clamp(((rgb[o] - fR) * uR + (rgb[o + 1] - fG) * uG + (rgb[o + 2] - fBl) * uB) / length, 0, 1);
+                result[i] = trust * background + (1 - trust) * share;
             }
         });
         return result;
+    }
+
+    private static double Distance2(float[] lab, int k, double l, double a, double b)
+    {
+        double dl = lab[k] - l, da = lab[k + 1] - a, db = lab[k + 2] - b;
+        return dl * dl + da * da + db * db;
     }
 }
 
@@ -328,40 +440,39 @@ public static class MagicWand
 public sealed class WandSelector(WandImage image, Func<double, double, (int X, int Y)> toGrid)
 {
     private readonly Lock _lock = new();
-    private (WandStep[] Steps, bool Smooth, float[] Selection)? _last, _beforeLast;
+    private (WandStep[] Steps, float[] Selection)? _last, _beforeLast;
 
     /// <summary>Gets the colours the selections are computed on.</summary>
     public WandImage Image => image;
 
     /// <summary>The selection of a list of steps (as <see cref="MagicWand.Select"/>).</summary>
     /// <param name="steps">The steps, oldest first.</param>
-    /// <param name="smooth">Smooth edges.</param>
-    /// <returns>0 … 1 per pixel; must not be modified (it is kept for the next call).</returns>
-    public float[] Select(IReadOnlyList<WandStep> steps, bool smooth)
+    /// <returns>0 or 1 per pixel; must not be modified (it is kept for the next call).</returns>
+    public float[] Select(IReadOnlyList<WandStep> steps)
     {
         lock (_lock)
         {
             var wanted = steps.ToArray();
-            if (Matches(_last, wanted, wanted.Length, smooth)) return _last!.Value.Selection;
+            if (Matches(_last, wanted, wanted.Length)) return _last!.Value.Selection;
             float[] start;
             int from;
-            if (wanted.Length > 0 && Matches(_last, wanted, wanted.Length - 1, smooth)) (start, from) = (_last!.Value.Selection, wanted.Length - 1);
-            else if (wanted.Length > 0 && Matches(_beforeLast, wanted, wanted.Length - 1, smooth)) (start, from) = (_beforeLast!.Value.Selection, wanted.Length - 1);
+            if (wanted.Length > 0 && Matches(_last, wanted, wanted.Length - 1)) (start, from) = (_last!.Value.Selection, wanted.Length - 1);
+            else if (wanted.Length > 0 && Matches(_beforeLast, wanted, wanted.Length - 1)) (start, from) = (_beforeLast!.Value.Selection, wanted.Length - 1);
             else
             {
                 // From the beginning; keep the state before the last step, so that changing it again is quick
                 (start, from) = (new float[image.Width * image.Height], 0);
-                for (; from < wanted.Length - 1; from++) start = MagicWand.Apply(image, start, wanted[from], toGrid, smooth);
-                _beforeLast = (wanted[..from], smooth, start);
+                for (; from < wanted.Length - 1; from++) start = MagicWand.Apply(image, start, wanted[from], toGrid);
+                _beforeLast = (wanted[..from], start);
             }
             var selection = start;
-            for (var i = from; i < wanted.Length; i++) selection = MagicWand.Apply(image, selection, wanted[i], toGrid, smooth);
-            if (from == wanted.Length - 1 && !ReferenceEquals(start, _beforeLast?.Selection)) _beforeLast = (wanted[..from], smooth, start);
-            _last = (wanted, smooth, selection);
+            for (var i = from; i < wanted.Length; i++) selection = MagicWand.Apply(image, selection, wanted[i], toGrid);
+            if (from == wanted.Length - 1 && !ReferenceEquals(start, _beforeLast?.Selection)) _beforeLast = (wanted[..from], start);
+            _last = (wanted, selection);
             return selection;
         }
     }
 
-    private static bool Matches((WandStep[] Steps, bool Smooth, float[] Selection)? cached, WandStep[] wanted, int count, bool smooth) =>
-        cached is { } c && c.Smooth == smooth && c.Steps.Length == count && c.Steps.AsSpan().SequenceEqual(wanted.AsSpan(0, count));
+    private static bool Matches((WandStep[] Steps, float[] Selection)? cached, WandStep[] wanted, int count) =>
+        cached is { } c && c.Steps.Length == count && c.Steps.AsSpan().SequenceEqual(wanted.AsSpan(0, count));
 }

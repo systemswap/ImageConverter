@@ -43,8 +43,8 @@ internal sealed record RetouchStepSpec(string ModelId, IReadOnlyList<BrushStroke
 /// <param name="Blur">Strength of the blur, 0…1.</param>
 /// <param name="Wand">Magic-wand steps, click positions in pixels of the pixel image; what they select is background.
 /// null or empty for none.</param>
-/// <param name="WandFeather">Width of the soft edge of the wand selection in pixels of the image; 0 = a hard edge refined at
-/// the photo.</param>
+/// <param name="WandFeather">Width of the soft edge of the wand selection in pixels of the image; 0 = an edge as sharp as the
+/// photo (<see cref="ImageConverter.Core.Imaging.MagicWand.Matte"/>); narrower than one pixel of the working grid counts as one.</param>
 /// <remarks><see cref="ModelId"/> is <see cref="ImageConverter.Ai.BackgroundViewModel.WandOnlyId"/> when no model ran and
 /// only the wand said what is background.</remarks>
 internal sealed record BackgroundStepSpec(string ModelId, SourceRect Region, IReadOnlyList<BrushStroke> Strokes,

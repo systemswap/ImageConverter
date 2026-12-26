@@ -1,6 +1,6 @@
 # Hintergrund entfernen
 
-Stand 26.12.2026 (0.12.44 beta). Eigene Rubrik „Hintergrund“ in der Leiste links. Das Modell stellt das Motiv frei, der
+Stand 26.12.2026 (0.12.46 beta). Eigene Rubrik „Hintergrund“ in der Leiste links. Das Modell stellt das Motiv frei, der
 Zauberstab wählt Flächen ähnlicher Farbe als Hintergrund aus (mit oder ohne Modell); der Hintergrund wird **transparent** oder
 **unscharf** (Porträt-Effekt, Regler „Stärke“). Ein Bildschritt im Pixelbild wie
 „Entfernt“: Zeile „Hintergrund entfernt“ / „Hintergrund unscharf“ in „Bearbeitungen“, Rückgängig mit Strg+Z, vor
@@ -64,9 +64,24 @@ das Ausgewählte zum Hintergrund. So lässt sich die Auswahl in Ruhe aus mehrere
 - **Nur zusammenhängende Fläche** (voreingestellt): von der Klickstelle über die vier Nachbarn gefüllt; aus: jede Stelle
   ähnlicher Farbe im sichtbaren Bild.
 - **Weicher Rand** 0–100 px (Pixel des Bildes): wie breit die Kante der Auswahl ausläuft, je zur Hälfte innen und außen.
-  - **0** (voreingestellt): Pixel an der Kante bekommen den Anteil ausgewählter Pixel in ihrem 3 × 3-Feld, beim Entfernen
-    verfeinert der Guided Filter die Kante am Foto, wie nach einem Modell – sie sitzt dann auf der Farbkante.
-  - **Mehr als 0:** die Auswahl wird mit einem Dreieckskern dieser Gesamtbreite weichgezeichnet (zwei Kastenfilter halber Breite
+  - **0** (voreingestellt): die Kante ist so scharf wie das Foto (`MagicWand.Matte`). Die Pixel zu beiden Seiten der Grenze
+    bekommen den Anteil Hintergrund, den ihre Farbe zeigt: Hintergrundfarbe B = Mittel der ausgewählten Pixel im 7 × 7-Feld,
+    Motivfarbe F = Mittel der nicht ausgewählten, die am weitesten von B entfernt sind (mindestens drei Viertel des größten
+    Abstands: der Kern eines Strichs, bei Strichen dünner als ein Rasterpixel seine dunkelsten Pixel); der Anteil ist die Lage
+    der Pixelfarbe auf der Strecke F → B (sRGB, der Raum des Guided Filters). Ein geglätteter Buchstabenrand, der zu 30 %
+    Hintergrund ist, bekommt 0,3. Der Guided Filter passt die Auswahl dann linear an die Farben an und überträgt das aufs Foto in
+    voller Auflösung – die Kante folgt dem Foto, auch auf einem 24-MP-Bild mit dreimal gröberem Raster.
+  - **Warum so:** Mit 1 bzw. 0 an den Mischpixeln (oder einem 3 × 3-Mittel dort) passt die Auswahl nicht linear zu den Farben;
+    der Filter verteilte den Fehler als hellen Schleier über sein ganzes Fenster – um dunkle Schrift auf 24 MP bis 20 % deckend
+    und 18 px breit, auch bei kleinen Bildern noch 6 px (Fehlergedächtnis Nr. 137). Gemessen an Schrift auf Weiß: Abweichung
+    der Kante vom Foto 0,106 → 0,014, Schleier im Mittel 0,015 → 0,001.
+  - **Rauschen:** Weicht F von B kaum mehr als die Toleranz ab, sind die nicht ausgewählten Pixel Rauschen oder ein Verlauf,
+    keine Kante. Dort bleibt der Anteil ausgewählter Pixel im 3 × 3-Feld (einzelne Rauschpixel, die der Zauberstab ausließ,
+    bleiben blass); zwischen dem 1,5- und 3-Fachen des Toleranzabstands (größte Toleranz der Klicks, mindestens 0,02) wird
+    übergeblendet. Ohne diese Grenze wurden aus Rauschpixeln deckende Punkte (bis 0,98 statt 0,34).
+  - **Grenze:** Wo das Foto keine Kante hat (mitten in einem Verlauf), macht der Guided Filter aus dem Schnitt einen Übergang
+    über sein Fenster (auf 24 MP rund 30 px) – wie bisher; meist liegt die Grenze aber an einer Kante des Motivs.
+  - **Mehr als 0:** die Kante aus „0“ wird mit einem Dreieckskern dieser Gesamtbreite weichgezeichnet (zwei Kastenfilter halber Breite
     je Zeile und Spalte, `MagicWand.Feather`). An einer geraden Kante fällt der Wert über genau diese Breite in einer S-Kurve
     von 1 auf 0, die Mitte liegt auf der Kante; sichtbar (10–90 %) ist etwa die halbe Breite. Im weichen Rand nimmt `Compose`
     die Maske, wie sie eingestellt ist, mit den Farben des Fotos (wie eine Ebenenmaske) – der Guided Filter würde den Übergang
@@ -76,6 +91,9 @@ das Ausgewählte zum Hintergrund. So lässt sich die Auswahl in Ruhe aus mehrere
     ausgewählten Hintergrund herausnimmt, bleiben eine Delle von (2 / Breite)² – über den Abstand zur Kante bekäme jeder davon
     einen eigenen Rand und würde ein halbdurchsichtiger Fleck so breit wie der Rand (Fehlergedächtnis Nr. 136). Ecken werden
     gerundet, viel dünnere Teile als der Rand verblassen – wie man es von einer weichen Kante erwartet.
+  - **Schmalster Rand:** Gerechnet wird auf dem Raster (lange Kante ≤ 2048), ein weicher Rand ist mindestens ein Rasterpixel
+    breit – bis 2048 px sichtbarer Breite 1 px, auf einem 24-MP-Foto 3 px. Schmalere Werte rasten auf 0 oder diesen Wert (den
+    näheren), damit der Regler zeigt, was gerechnet wird; vorher bewirkten 1–2 px auf großen Bildern gar nichts.
 - **Vorschau:** die Auswahl blau getönt (45 %, mit weichem Rand auslaufend), die Kante gestrichelt hell/dunkel, darunter
   „Ausgewählt: … % des sichtbaren Bildes“. Nach dem Entfernen ausgeblendet, bis ein Klick oder eine Einstellung sie ändert.
 - **„Auswahl entfernen“** rechnet wie „Hintergrund entfernen“ vom Bild vor dem letzten Hintergrund-Schritt neu und ersetzt ihn.
@@ -89,14 +107,18 @@ das Ausgewählte zum Hintergrund. So lässt sich die Auswahl in Ruhe aus mehrere
   ausgewählte Flächen, die der Strich berührt. Ohne Auswahl rechnet „Hintergrund entfernen“ nicht und sagt, dass erst geklickt
   werden muss; „Auswahl entfernen“ erscheint erst mit einer Auswahl.
 - **Gerechnet** wird auf demselben verkleinerten Bereich wie die Maske des Modells (`BackgroundRemover.Guide`, lange Kante
-  ≤ 2048): Die Vorschau zeigt genau, was „Anwenden“ entfernt, und das Anwenden nimmt die Auswahl der Vorschau. Die Klicks
+  ≤ 2048, verkleinert mit Kastenfilter): Die Vorschau zeigt genau, was „Anwenden“ entfernt, und das Anwenden nimmt die Auswahl
+  der Vorschau. Kastenfilter, weil jedes Pixel des Rasters dann eine Mischung echter Farben ist; Lanczos schoss neben harten
+  Kanten über (Farben jenseits von Grün und Rot), der Guided Filter musste sie mitnehmen, und auf dem Foto blieben 2–4 % neben
+  der Kante stehen. Das gilt auch mit Modell: an einer Rechteckkante mit BiRefNet lite außen 59 → 52, innen fehlend 37 → 22
+  (Summen der Deckkraft). Das Bild für das Modell selbst wird weiter mit Lanczos verkleinert. Die Klicks
   liegen im Pixelbild (vor der Geometrie): Sie bleiben beim Drehen, Spiegeln und Zuschneiden gültig; ein Klick außerhalb des
   sichtbaren Bereichs wählt nichts. `WandSelector` rechnet auf dem vorigen Ergebnis weiter, ein neuer Klick oder ein bewegter
   Regler kostet nur diesen einen Schritt.
 - **Projektdatei:** die Schritte (`wand`: Art, Stelle, Toleranz, zusammenhängend, Aufnahme) und `wandFeather` (weicher Rand in
-  Pixeln, 0 wenn nicht angegeben; `wandSmooth` aus 0.12.43 wird überlesen, die Kante ist bei 0 immer geglättet) im
-  Hintergrund-Schritt; ohne Modell steht `wand-only` als Modell. Beim Laden wird die Auswahl aus den Klicks neu gerechnet
-  (pixelgleich).
+  Pixeln, 0 wenn nicht angegeben; `wandSmooth` aus 0.12.43 wird überlesen) im Hintergrund-Schritt; ohne Modell steht
+  `wand-only` als Modell. Beim Laden wird die Auswahl aus den Klicks neu gerechnet (pixelgleich mit derselben Version; seit
+  0.12.46 mit der fotogenauen Kante, ältere Projekte sehen an der Kante also schärfer aus).
 - Tempo (Desktop, 32 Threads, 24 MP mit Rauschen): erster Klick 0,7 s (Bereich verkleinern, Oklab), jeder weitere Klick und jede
   Reglerbewegung 0,2–0,3 s, weicher Rand 0,2 s; Entfernen ohne Modell 1,4–1,8 s, mit 100 px weichem Rand etwa 0,4 s mehr.
 - Code: `MagicWand`, `WandSelector`, `WandStep` (`Core/Imaging/MagicWand.cs`); `BackgroundRemover.Plain`, `WithoutSelection`,
@@ -185,8 +207,8 @@ Vorschau gegen Export (Blöcke 16 × 16, Mittel) wurde dadurch nicht schlechter:
 
 ## Rechnung (`ImageConverter.Core/Ai/BackgroundRemover.cs`)
 
-1. **Erkennen:** Ausschnitt auf 1024² (Modellkante) und auf die Arbeitsgröße (lange Kante ≤ 2048), Modell rechnen,
-   Logits → Sigmoid, Maske auf die Arbeitsgröße.
+1. **Erkennen:** Ausschnitt auf 1024² (Modellkante, Lanczos) und auf die Arbeitsgröße (lange Kante ≤ 2048, Kastenfilter: die
+   Führung für Kanten, Farben und Zauberstab, siehe „Zauberstab“), Modell rechnen, Logits → Sigmoid, Maske auf die Arbeitsgröße.
 2. **Pinsel:** Objekte = zusammenhängende Flächen mit Alpha > ½, bis in ihre weichen Ränder (Alpha > 0,02) erweitert.
    Grün zuerst (vergrößerter zweiter Lauf, berührte Objekte dazu), dann Rot (berührte Objekte und Pixel unter dem
    Strich auf 0, außer grün geschützte Objekte).

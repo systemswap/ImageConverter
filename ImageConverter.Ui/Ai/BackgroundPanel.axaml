@@ -205,7 +205,7 @@
                 <TextBlock Grid.Column="0" Classes="label" Text="{l:T 'Weicher Rand'}" TextWrapping="Wrap" />
                 <Slider Grid.Column="1" Minimum="0" Maximum="{x:Static ai:BackgroundViewModel.MaxWandFeather}" Name="WandFeatherSlider"
                         TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding WandFeather}"
-                        ToolTip.Tip="{l:T 'Wie viele Pixel breit der Rand der Auswahl ausläuft, je zur Hälfte nach innen und außen. 0: scharfe Kante, beim Entfernen am Foto verfeinert.'}" />
+                        ToolTip.Tip="{l:T 'Wie viele Pixel breit der Rand der Auswahl ausläuft, je zur Hälfte nach innen und außen. 0: so scharf wie das Foto. Bei großen Bildern ist der schmalste weiche Rand ein paar Pixel breit; der Regler rastet dort ein.'}" />
                 <TextBlock Grid.Column="2" Classes="value" Text="{Binding WandFeatherLabel}" />
             </Grid>
             <TextBlock Classes="hint" TextWrapping="Wrap" Margin="0,4,0,0"

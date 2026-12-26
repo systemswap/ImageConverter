@@ -153,3 +153,7 @@ Richtung über laufende Summen – die Zeit hängt nicht von der Breite ab. Stre
 | Auswahl entfernen ohne weichen Rand | 1,4 s |
 | Auswahl entfernen mit 100 px weichem Rand | 1,9–2,9 s |
 | Auswahl entfernen nach BiRefNet lite (gemerkte Maske, statt 10–17 s mit Erkennung) | 1,1–1,5 s |
+
+Fotogenaue Kante (0.12.46 beta, gleiches Bild): `MagicWand.Matte` rechnet nur an den Pixeln der Grenze (7 × 7-Feld) und läuft
+bei jeder Anzeige mit; die Zeiten bleiben im Rahmen der Streuung: Klick und Regler 0,17–0,26 s, erster Klick 0,49 s, Auswahl
+entfernen ohne Modell 1,5 s, mit 100 px weichem Rand 1,7 s.

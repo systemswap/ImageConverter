@@ -576,7 +576,7 @@ Gesichtsmodell? Gewicht der PiSA-Regler (λpix/λsem kosten einen zweiten UNet-L
   Projektdatei als `canvas` (fehlt = aus).
 - Noch nicht: das Bild in der Vorschau mit der Maus auf der Leinwand verschieben.
 
-### R. Zauberstab in der Rubrik Hintergrund (umgesetzt in 0.12.43 beta, Knopf „Auswahl entfernen“ und weicher Rand in 0.12.44 beta)
+### R. Zauberstab in der Rubrik Hintergrund (umgesetzt in 0.12.43 beta, Knopf „Auswahl entfernen“ und weicher Rand in 0.12.44 beta, fotogenaue Kante in 0.12.46 beta)
 
 - Eigene Gruppe „ZAUBERSTAB“ unter „HINTERGRUND“; Klicks **wählen nur aus**, erst der Knopf **„Auswahl entfernen“** (bzw.
   „Auswahl unscharf machen“) unter „Letzter Klick“/„Auswahl aufheben“ macht das Ausgewählte zum Hintergrund. Ein vorhandenes
@@ -587,8 +587,10 @@ Gesichtsmodell? Gewicht der PiSA-Regler (λpix/λsem kosten einen zweiten UNet-L
 - **Toleranz** 0–100 als Abstand in Oklab (quadratisch, 30 voreingestellt), **Aufnahme** 1 Pixel / Mittel 3 × 3 / 5 × 5,
   **Nur zusammenhängende Fläche** (4 Nachbarn) oder das ganze sichtbare Bild. Toleranz, Aufnahme und „zusammenhängend“ ändern
   auch den letzten Klick – die Auswahl folgt dem Regler.
-- **Weicher Rand** 0–100 px: wie viele Pixel breit die Kante ausläuft (je zur Hälfte innen und außen); 0 = scharfe Kante, am
-  Foto verfeinert. Mehr als 0 wird genau so übernommen, ohne Verfeinerung am Foto.
+- **Weicher Rand** 0–100 px: wie viele Pixel breit die Kante ausläuft (je zur Hälfte innen und außen); 0 = so scharf wie das
+  Foto (die Pixel an der Kante bekommen den Anteil Hintergrund, den ihre Farbe zeigt, kein Schleier um Schrift). Mehr als 0 wird
+  genau so übernommen, ohne Verfeinerung am Foto; der schmalste weiche Rand ist ein Pixel des Rechenrasters (auf 24 MP 3 px),
+  der Regler rastet dort ein.
 - Einzelheiten, Gründe (Oklab statt Abstand je RGB-Kanal, Vergleich mit der Klickfarbe statt mit den Nachbarn) und Messungen:
   `docs/KI-HINTERGRUND.md`, Abschnitt „Zauberstab“.
 

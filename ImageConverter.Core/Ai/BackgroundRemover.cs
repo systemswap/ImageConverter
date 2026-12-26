@@ -107,12 +107,12 @@ public static class BackgroundRemover
     /// <returns>The mask at working resolution.</returns>
     public static BackgroundMask Detect(MagickImage image, SourceRect region, ISegmentModel model, CancellationToken ct)
     {
-        var (w, h) = WorkSize(region);
-        var guide = RegionRgb(image, region, w, h, interleaved: true);
-        var input = RegionRgb(image, region, model.Size, model.Size, interleaved: false);
+        var guide = Guide(image, region);
+        var input = RegionRgb(image, region, model.Size, model.Size, interleaved: false, ResampleFilter.Lanczos3);
         ct.ThrowIfCancellationRequested();
         var raw = model.Run(input, ct);
         CheckMask(raw, model.Size);
+        var (w, h) = WorkSize(region);
         return new BackgroundMask(region, w, h, Resample(raw, model.Size, model.Size, w, h), guide);
     }
 
@@ -147,7 +147,7 @@ public static class BackgroundRemover
     /// <param name="image">Image of the same size as the one the mask was computed on.</param>
     /// <returns>The mask with the guide of <paramref name="image"/>.</returns>
     public static BackgroundMask Rebase(BackgroundMask mask, MagickImage image) =>
-        mask with { Guide = RegionRgb(image, mask.Region, mask.Width, mask.Height, interleaved: true) };
+        mask with { Guide = Guide(image, mask.Region) };
 
     /// <summary>Size of the working grid of a region: its long edge at most <see cref="WorkEdge"/>.</summary>
     /// <param name="region">Region of the pixel image.</param>
@@ -178,10 +178,16 @@ public static class BackgroundRemover
     /// <param name="image">Pixel image; not modified.</param>
     /// <param name="region">Region of <paramref name="image"/>.</param>
     /// <returns>Interleaved R, G, B, sRGB 0 … 1, <see cref="WorkSize"/> pixels.</returns>
+    /// <remarks>
+    /// Reduced with a box filter: every pixel of the guide is a mix of the photo's colours with positive weights. The
+    /// refinement in <see cref="Compose"/> fits the mask linearly to the guide and applies the fit to the photo; a filter
+    /// with negative lobes (Lanczos) overshoots beside hard edges into colours the photo does not have, the fit has to take
+    /// them in, and on the photo a faint veil of 2 to 4 % remained beside the edge, about 7 pixels wide (No. 137).
+    /// </remarks>
     public static float[] Guide(MagickImage image, SourceRect region)
     {
         var (w, h) = WorkSize(region);
-        return RegionRgb(image, region, w, h, interleaved: true);
+        return RegionRgb(image, region, w, h, interleaved: true, ResampleFilter.Box);
     }
 
     /// <summary>Working-grid pixels per pixel of the image for a region (1 up to <see cref="WorkEdge"/>, less beyond).</summary>
@@ -795,13 +801,13 @@ public static class BackgroundRemover
     }
 
     /// <summary>A region of the pixel image reduced to w × h, as R, G, B (interleaved or as planes), sRGB 0 … 1.</summary>
-    private static float[] RegionRgb(MagickImage image, SourceRect region, int w, int h, bool interleaved)
+    private static float[] RegionRgb(MagickImage image, SourceRect region, int w, int h, bool interleaved, ResampleFilter filter)
     {
         using var crop = ImageOps.CloneOf(image);
         ToRgb(crop);
         crop.Crop(new MagickGeometry(region.X, region.Y, (uint)region.Width, (uint)region.Height));
         crop.ResetPage();
-        using var small = ImageOps.Resize(crop, w, h, ResampleFilter.Lanczos3, gammaCorrect: false);
+        using var small = ImageOps.Resize(crop, w, h, filter, gammaCorrect: false);
         using var pixels = small.GetPixelsUnsafe();
         var data = pixels.ToShortArray(0, 0, (uint)w, (uint)h, "RGB")
                    ?? throw new InvalidOperationException(Tr.T("Pixel konnten nicht gelesen werden."));
