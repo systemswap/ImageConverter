@@ -43,12 +43,21 @@ public static class PrintDocument
     /// printer driver ignores the "monochrome" option, and in the PDF.</param>
     /// <param name="dpi">Print resolution in pixels per inch.</param>
     /// <returns>JPEG (quality 95, without chroma subsampling), or PNG if the image has transparency; 8 bits per channel.</returns>
-    public static byte[] RenderForPrint(MagickImage source, ExportOptions o, Placement p, bool grayscale = false, int dpi = DefaultDpi)
+    /// <summary>Pixels of the image for a placement at <paramref name="dpi"/>, before the rotation onto the page.</summary>
+    /// <param name="p">Placement on the page (millimetres).</param>
+    /// <param name="dpi">Print resolution in pixels per inch.</param>
+    /// <returns>Width and height in pixels, at least 1 each.</returns>
+    public static (int Width, int Height) PixelSize(Placement p, int dpi)
     {
         dpi = Math.Max(1, dpi);
         var (wMm, hMm) = p.Rotated ? (p.Height, p.Width) : (p.Width, p.Height);
-        var w = Math.Max(1, (int)Math.Round(wMm / MmPerInch * dpi));
-        var h = Math.Max(1, (int)Math.Round(hMm / MmPerInch * dpi));
+        return (Math.Max(1, (int)Math.Round(wMm / MmPerInch * dpi)), Math.Max(1, (int)Math.Round(hMm / MmPerInch * dpi)));
+    }
+
+    public static byte[] RenderForPrint(MagickImage source, ExportOptions o, Placement p, bool grayscale = false, int dpi = DefaultDpi)
+    {
+        dpi = Math.Max(1, dpi);
+        var (w, h) = PixelSize(p, dpi);
         uint sw, sh;
         lock (source) (sw, sh) = (source.Width, source.Height);
         // Sharpening radius and grain are set for the export size; scaled with the image they look the same on paper

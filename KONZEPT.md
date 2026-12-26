@@ -192,6 +192,13 @@ seinen Namen in allen Sprachen.
   72 ppi gedruckt (Fehlergedächtnis #133). Filter fest nach Richtung: Lanczos3 beim Verkleinern, Mitchell beim Vergrößern
   (B = C = 1/3, Mitchell/Netravali 1988); das Verfahren aus GRÖSSE gilt beim Druck nicht, KI-Scaler werden nicht benutzt
   (zu langsam). 600 ppi lohnt nur für feine Schrift oder Linien aus der Nähe.
+- **Vorberechnen** (0.12.41 beta): Solange das Druckfenster offen ist, werden die Druckbilder der aktuellen Anordnung im
+  Hintergrund gerechnet, bis zu drei gleichzeitig (halb so viele wie erlaubte Kerne); unten rechts steht „Druckbilder werden
+  vorbereitet … 3 von 12“ bzw. „Alle 12 Druckbilder fertig“. „Drucken“ schreibt dann nur noch die Seiten. Ein Druckbild hängt
+  nur von Bild, Pixelgröße auf dem Papier, Drehung, Schwarzweiß und Auflösung ab: Rand, Abstand, Zentrieren oder Papier
+  verschieben es nur und rechnen nichts neu, eine andere Größe rechnet nur die betroffenen Bilder. KI-Schritte, Geometrie und
+  Rahmen kommen wie beim Export fertig aus dem Verlauf; gerechnet wird nur Skalieren und die Bildkette (Entrauschen, Werkzeuge,
+  Schärfen, Körnung) in Druckgröße – Schärfe und Körnung sind für die Größe eingestellt und müssen dort gerechnet werden.
 - **Mehrere Bilder:** Auswahl zwischen
   - **„So viele wie möglich auf eine Seite"** — Bilder in ihrer Druckgröße auf der Seite
     anordnen (Reihen von links nach rechts, mit einstellbarem Abstand), neue Seite erst,

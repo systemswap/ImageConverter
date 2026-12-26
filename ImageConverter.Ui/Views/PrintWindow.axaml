@@ -210,13 +210,20 @@
             <DockPanel Grid.Column="2">
                 <Border DockPanel.Dock="Bottom" Background="{DynamicResource SurfaceBrush}"
                         BorderBrush="{DynamicResource BorderBrush2}" BorderThickness="0,1,0,0" Padding="10,6">
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="6">
-                        <Button Classes="icon" Content="‹" FontSize="18" Command="{Binding PreviousPageCommand}"
-                                ToolTip.Tip="{l:T 'Vorherige Seite'}" />
-                        <TextBlock Classes="label" MinWidth="200" TextAlignment="Center" Text="{Binding PageInfo}" />
-                        <Button Classes="icon" Content="›" FontSize="18" Command="{Binding NextPageCommand}"
-                                ToolTip.Tip="{l:T 'Nächste Seite'}" />
-                    </StackPanel>
+                    <!-- Blättern in der Mitte, rechts daneben, wie weit die Druckbilder vorberechnet sind -->
+                    <Grid ColumnDefinitions="*,Auto,*">
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                            <Button Classes="icon" Content="‹" FontSize="18" Command="{Binding PreviousPageCommand}"
+                                    ToolTip.Tip="{l:T 'Vorherige Seite'}" />
+                            <TextBlock Classes="label" MinWidth="200" TextAlignment="Center" Text="{Binding PageInfo}" />
+                            <Button Classes="icon" Content="›" FontSize="18" Command="{Binding NextPageCommand}"
+                                    ToolTip.Tip="{l:T 'Nächste Seite'}" />
+                        </StackPanel>
+                        <TextBlock Grid.Column="2" Name="PrepareInfoText" Classes="hint" FontSize="11.5" Margin="12,0,0,0"
+                                   HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                   Text="{Binding PrepareInfo}"
+                                   ToolTip.Tip="{l:T 'Die Bilder werden schon im Hintergrund in Druckgröße gerechnet, solange dieses Fenster offen ist – „Drucken“ schreibt dann nur noch die Seiten. Ändert sich die Größe eines Bildes, wird nur dieses neu gerechnet.'}" />
+                    </Grid>
                 </Border>
 
                 <Border Background="{DynamicResource CanvasBrush}">

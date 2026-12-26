@@ -110,3 +110,19 @@ im Programm ≈ 0,27 s. Ein verkleinertes Aufbereiten (2048 px) wäre langsamer 
 aber 0,26 s statt 0,41 s – das Entpacken der komprimierten Daten läuft auch für ein kleines Bild ganz durch. Parallel zum vollen Laden kam
 die Vorschau nie zuerst an und nähme langsamen Rechnern Rechenzeit weg. Wirklich schneller blättern ginge nur mit Vorladen des nächsten
 Bildes (kostet Speicher für ein bis zwei Bilder) – vorerst nicht vorgesehen.
+
+## Drucken: Druckbilder vorberechnen (0.12.41 beta, 26.12.2026)
+
+Vorher wurde jedes Bild erst nach dem Klick auf „Drucken“ geholt und in Druckgröße gerechnet, eins nach dem anderen. Jetzt rechnet
+das Druckfenster die Bilder der Anordnung im Hintergrund, solange es offen ist, mit bis zu drei Bildern gleichzeitig; eine Änderung
+wartet 0,4 s, damit nicht jede getippte Ziffer eine Rechnung startet. Messung im Prüfprogramm (Desktop, 32 Threads, sechs
+24-MP-JPEGs, Rauschminderung und Schärfen an, Höchstgröße 120 × 90 mm, 300 ppi):
+
+| | Klick bis PDF fertig |
+|---|---|
+| ohne Vorberechnen (alles beim Klick, schon parallel) | 1,4 s |
+| mit Vorberechnen (Fenster 1,4 s offen) | 0,1 s |
+
+Rand von 5 auf 15 mm (die Bilder rücken nur): nichts neu gerechnet. Höchstbreite 120 → 100 mm: die sechs Bilder werden neu gerechnet.
+Speicher: je Bild nur das fertige JPEG bzw. PNG (bei 300 ppi und 10 × 15 cm etwa 1–2 MB); Bilder, die die Anordnung nicht mehr
+braucht, werden verworfen, beim Schließen alle.

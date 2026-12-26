@@ -35,5 +35,11 @@ public partial class PrintWindow : Window
         return file?.TryGetLocalPath();
     }
 
+    protected override void OnClosing(WindowClosingEventArgs e)
+    {
+        base.OnClosing(e);
+        (DataContext as PrintDialogViewModel)?.OnClosing();
+    }
+
     private void OnCancelClick(object? sender, RoutedEventArgs e) => Close();
 }

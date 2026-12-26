@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -31,7 +32,8 @@ public sealed record PrintSourceInfo(int Id, string Path, ExportOptions Options,
 
 /// <summary>
 /// Print dialog: settings on the left, page preview on the right. <see cref="PrintLayout"/>
-/// recomputes the arrangement on every change (milliseconds).
+/// recomputes the arrangement on every change (milliseconds); the print images of the arrangement are
+/// computed ahead in the background (<see cref="PrintRenderCache"/>), so that printing only writes the pages.
 /// </summary>
 public partial class PrintDialogViewModel : ViewModelBase
 {
@@ -39,10 +41,15 @@ public partial class PrintDialogViewModel : ViewModelBase
 
     private readonly MainViewModel _main;
     private readonly List<PrintSourceInfo> _sources = [];
+    private readonly PrintRenderCache _renders;
+    private int _prefetchVersion;
+    private bool _closed;
 
     public PrintDialogViewModel(MainViewModel main)
     {
         _main = main;
+        _renders = new PrintRenderCache(RenderAsync, ParallelRenders);
+        _renders.Progress += OnRenderProgress;
 
         // Fetch the printers in the background, because lpstat or the Windows print service can take long or
         // hang. Until then "Save as PDF" is shown.
@@ -402,6 +409,7 @@ public partial class PrintDialogViewModel : ViewModelBase
         PreviousPageCommand.NotifyCanExecuteChanged();
         NextPageCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(PageInfo));
+        SchedulePrefetch();
     }
 
     // ------------------------------------------------------------ Printing
@@ -434,7 +442,6 @@ public partial class PrintDialogViewModel : ViewModelBase
         }
 
         IsPrinting = true;
-        Message = Tr.T("Bilder werden für den Druck gerechnet …");
         Problem = null;
         try
         {
@@ -445,15 +452,20 @@ public partial class PrintDialogViewModel : ViewModelBase
                     : SelectedDuplex == DuplexModes[2] ? DuplexMode.ShortEdge : DuplexMode.OneSided,
                 SelectedColorMode == ColorModes[1]);
 
-            // Image for a placement: from the history or freshly loaded, as for the export
-            var dpi = int.TryParse(PrintDpi, out var d) ? d : PrintDocument.DefaultDpi;
-            byte[] ImageFor(Placement p)
+            // The print images: computed ahead while the dialog was open; whatever is missing is computed now, in parallel
+            var dpi = Dpi;
+            var placements = layout.Pages.SelectMany(p => p.Placements).ToList();
+            _prefetchVersion++;   // a pending request would only repeat this one
+            _renders.Request(placements, settings.Grayscale, dpi);
+            Message = _renders.Ready < _renders.Total ? PrepareInfo : null;
+            var images = new Dictionary<PrintRenderCache.Key, byte[]>();
+            foreach (var p in placements)
             {
-                var source = sources[p.ItemId];
-                var (image, owned, _, _) = _main.GetImageAsync(source.Path).GetAwaiter().GetResult();
-                try { return PrintDocument.RenderForPrint(image, source.Options, p, settings.Grayscale, dpi); }
-                finally { if (owned) image.Dispose(); }
+                var key = PrintRenderCache.KeyOf(p, settings.Grayscale, dpi);
+                if (!images.ContainsKey(key)) images[key] = await _renders.Get(p, settings.Grayscale, dpi);
             }
+            byte[] ImageFor(Placement p) => images[PrintRenderCache.KeyOf(p, settings.Grayscale, dpi)];
+            Message = pdfPath is not null ? Tr.T("PDF wird geschrieben …") : Tr.T("Wird an den Drucker gesendet …");
 
             var cutMarks = ShowCutMarks;
             var gap = (double)GapMm;
@@ -506,4 +518,72 @@ public partial class PrintDialogViewModel : ViewModelBase
     }
 
     partial void OnIsPrintingChanged(bool value) => PrintCommand.NotifyCanExecuteChanged();
+
+    // ------------------------------------------------------------ Computing ahead
+
+    /// <summary>
+    /// Images computed at the same time: half the allowed cores, at most three. Every image holds its full-size source
+    /// while it is computed, and the steps themselves already use several cores.
+    /// </summary>
+    internal static int ParallelRenders => Math.Clamp(ComputeLimits.AllowedCores / 2, 1, 3);
+
+    /// <summary>Wait after a change before computing ahead, so that typing a size does not start a computation per digit.</summary>
+    internal int PrefetchDelayMs { get; set; } = 400;
+
+    /// <summary>How far the print images are: "3 of 12" while computing, "ready" when done; null before the first arrangement.</summary>
+    [ObservableProperty] public partial string? PrepareInfo { get; set; }
+
+    private bool Grayscale => SelectedColorMode == ColorModes[1];
+    private int Dpi => int.TryParse(PrintDpi, out var d) ? d : PrintDocument.DefaultDpi;
+
+    partial void OnPrintDpiChanged(string value) => SchedulePrefetch();
+    partial void OnSelectedColorModeChanged(string value) => SchedulePrefetch();
+
+    /// <summary>Computes the print images of the current arrangement after a short pause without changes.</summary>
+    private async void SchedulePrefetch()
+    {
+        var version = ++_prefetchVersion;
+        try
+        {
+            await Task.Delay(PrefetchDelayMs);
+            if (version != _prefetchVersion || _closed || IsLoading || Layout is not { } layout) return;
+            _renders.Request(layout.Pages.SelectMany(p => p.Placements), Grayscale, Dpi);
+        }
+        catch (Exception ex)
+        {
+            Problem = ex.Message;
+        }
+    }
+
+    /// <summary>One print image: the finished image from the main window, computed for its printed size on a worker thread.</summary>
+    private async Task<byte[]> RenderAsync(PrintRenderCache.Key key, Placement p, CancellationToken ct)
+    {
+        var source = _sources.First(s => s.Id == key.Id);
+        // on the UI thread: the image comes from the main window's history and caches
+        var (image, owned, _, _) = await _main.GetImageAsync(source.Path);
+        try
+        {
+            return await Task.Run(() => PrintDocument.RenderForPrint(image, source.Options, p, key.Grayscale, key.Dpi), ct);
+        }
+        finally
+        {
+            if (owned) image.Dispose();
+        }
+    }
+
+    private void OnRenderProgress()
+    {
+        var (ready, total) = (_renders.Ready, _renders.Total);
+        PrepareInfo = total == 0 ? null
+            : ready < total ? Tr.T("Druckbilder werden vorbereitet … {0} von {1}", ready, total)
+            : total == 1 ? Tr.T("Druckbild fertig") : Tr.T("Alle {0} Druckbilder fertig", total);
+        if (IsPrinting && ready < total) Message = PrepareInfo;
+    }
+
+    /// <summary>Called when the window closes: stops computing ahead and releases the print images.</summary>
+    public void OnClosing()
+    {
+        _closed = true;
+        _renders.Cancel();
+    }
 }
