@@ -184,6 +184,11 @@ public static class BackgroundRemover
         return RegionRgb(image, region, w, h, interleaved: true);
     }
 
+    /// <summary>Working-grid pixels per pixel of the image for a region (1 up to <see cref="WorkEdge"/>, less beyond).</summary>
+    /// <param name="region">Region of the pixel image.</param>
+    /// <returns>The scale.</returns>
+    public static double WorkScale(SourceRect region) => WorkSize(region).Width / (double)region.Width;
+
     /// <summary>Converts a position of the pixel image to the pixel of the working grid of a region it falls into.</summary>
     /// <param name="region">Region of the pixel image.</param>
     /// <param name="x">Position in the pixel image.</param>
@@ -319,9 +324,17 @@ public static class BackgroundRemover
     /// <param name="kept">Strength of green strokes per pixel of the mask (from <see cref="Edit(BackgroundMask, IReadOnlyList{BrushStroke}, Func{SourceRect, BackgroundMask}?, out float[])"/>);
     /// there the original colours are taken instead of the estimated foreground colours: the mix is the user's, not a
     /// soft edge such as hair, and a stroke at 40 % should keep 40 % of the photo. null = none.</param>
+    /// <param name="soft">A selection with a soft edge set by the user (magic wand, <see cref="MagicWand.Feather"/>), per pixel
+    /// of the mask; where its edge runs (values between 0 and 1), <paramref name="alpha"/> is taken as it is with the colours of
+    /// the photo, instead of being refined at the edges of the photo. null = none.</param>
     /// <returns>A new image (with alpha channel when transparent); full bit depth, profiles kept.</returns>
+    /// <remarks>
+    /// The refinement fits the mask to the colours of the photo; across a colour edge it would turn a soft edge of the chosen
+    /// width back into a step there. In the soft edge the result is therefore what the user set, like a layer mask: the photo
+    /// fades out, without foreground estimate.
+    /// </remarks>
     public static MagickImage Compose(MagickImage image, BackgroundMask mask, float[] alpha, BackgroundMode mode, double blur,
-        CancellationToken ct, float[]? kept = null)
+        CancellationToken ct, float[]? kept = null, float[]? soft = null)
     {
         int w = mask.Width, h = mask.Height, n = w * h;
         var (coeffA, coeffB) = GuidedColor.Coefficients(mask.Guide, alpha, w, h, GuideSigma, GuideEps);
@@ -332,8 +345,11 @@ public static class BackgroundRemover
         Parallel.For(0, h, y =>
         {
             for (int x = 0, i = y * w; x < w; x++, i++)
-                refined[i] = Math.Clamp(coeffA[i * 3] * mask.Guide[i * 3] + coeffA[i * 3 + 1] * mask.Guide[i * 3 + 1]
-                                        + coeffA[i * 3 + 2] * mask.Guide[i * 3 + 2] + coeffB[i], 0, 1);
+            {
+                var r = Math.Clamp(coeffA[i * 3] * mask.Guide[i * 3] + coeffA[i * 3 + 1] * mask.Guide[i * 3 + 1]
+                                   + coeffA[i * 3 + 2] * mask.Guide[i * 3 + 2] + coeffB[i], 0, 1);
+                refined[i] = soft is null ? r : r + SoftWeight(soft[i]) * (alpha[i] - r);
+            }
         });
         var (fore, back) = ForegroundEstimate(mask.Guide, refined, w, h);
         ct.ThrowIfCancellationRequested();
@@ -387,6 +403,8 @@ public static class BackgroundRemover
                     var cell = new Bilinear(w, h, (x - region.X + 0.5) * scale - 0.5, (y - region.Y + 0.5) * scale - 0.5);
                     var al = Math.Clamp(cell.Of(coeffA, 0, 3) * r + cell.Of(coeffA, 1, 3) * g + cell.Of(coeffA, 2, 3) * b
                                         + cell.Of(coeffB, 0, 1), 0, 1);
+                    var own = soft is null ? 0 : SoftWeight(cell.Of(soft, 0, 1));   // in the user's soft edge
+                    al += own * (cell.Of(alpha, 0, 1) - al);
                     // Foreground colour (blur fusion, Forte & Pitié 2021): blurred estimates plus the full-resolution detail
                     for (var c = 0; c < 3; c++)
                     {
@@ -395,8 +413,9 @@ public static class BackgroundRemover
                         f[c] = Math.Clamp(bf + al * (i - al * bf - (1 - al) * bb), 0, 1);
                     }
                     if (kept is not null && cell.Of(kept, 0, 1) is var keptHere and > 0)
+                        own = Math.Max(own, Math.Clamp(keptHere / Math.Max(al, 1e-3f), 0, 1));   // share of the mask that green set
+                    if (own > 0)
                     {
-                        var own = Math.Clamp(keptHere / Math.Max(al, 1e-3f), 0, 1);   // share of the mask that green set
                         f[0] += own * (r - f[0]);
                         f[1] += own * (g - f[1]);
                         f[2] += own * (b - f[2]);
@@ -795,6 +814,12 @@ public static class BackgroundRemover
     }
 
     private static ushort ToShort(float v) => (ushort)(v <= 0 ? 0 : v >= 1 ? 65535 : v * 65535f + 0.5f);
+
+    /// <summary>
+    /// How much a pixel lies in a soft edge set by the user (<see cref="Compose"/>): 1 inside it, 0 outside, rising over the
+    /// first and last 5 % of the edge so that refined and unrefined parts meet without a seam.
+    /// </summary>
+    private static float SoftWeight(float value) => Math.Clamp(Math.Min(value, 1 - value) / 0.05f, 0, 1);
 
     /// <summary>Position on a grid with its four neighbours and weights (bilinear, clamped to the edge).</summary>
     private readonly struct Bilinear

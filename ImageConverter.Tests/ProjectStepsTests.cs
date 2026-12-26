@@ -81,7 +81,7 @@ public class ProjectStepsTests
     {
         WandStep[] wand = [new(WandOp.New, 12.5, 40.25, 30, true, 3), new(WandOp.Add, 500, 7, 12, false, 1), WandStep.Inverted, new(WandOp.Subtract, 3, 4, 100, true, 5)];
         var only = new SavedStep(ImageStepKind.Background, "Hintergrund entfernt", "Zauberstab", null,
-            new BackgroundStepSpec(BackgroundViewModel.WandOnlyId, new SourceRect(0, 0, 640, 480), [], BackgroundMode.Transparent, 0.5, wand, WandSmooth: false));
+            new BackgroundStepSpec(BackgroundViewModel.WandOnlyId, new SourceRect(0, 0, 640, 480), [], BackgroundMode.Transparent, 0.5, wand, WandFeather: 12.5));
         var withModel = new SavedStep(ImageStepKind.Background, "Hintergrund unscharf", "BiRefNet + Zauberstab", null,
             new BackgroundStepSpec("birefnet-lite", new SourceRect(0, 0, 640, 480), [Stroke], BackgroundMode.Blur, 0.3, wand[..1]));
 
@@ -90,10 +90,10 @@ public class ProjectStepsTests
         var a = Assert.IsType<BackgroundStepSpec>(read[0].Spec);
         Assert.Equal(BackgroundViewModel.WandOnlyId, a.ModelId);
         Assert.Equal(wand, a.Wand);
-        Assert.False(a.WandSmooth);
+        Assert.Equal(12.5, a.WandFeather);
         var b = Assert.IsType<BackgroundStepSpec>(read[1].Spec);
         Assert.Equal(wand[..1], b.Wand);
-        Assert.True(b.WandSmooth);
+        Assert.Equal(0, b.WandFeather);
     }
 
     [Fact]

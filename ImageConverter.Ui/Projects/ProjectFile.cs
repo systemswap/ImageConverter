@@ -248,8 +248,8 @@ internal sealed class ProjectStep
     /// <summary>Gets the magic-wand steps of a background step (what they select is background); null for none.</summary>
     public List<ProjectWandStep>? Wand { get; init; }
 
-    /// <summary>Gets whether the magic wand smoothed the edges of its selection.</summary>
-    public bool WandSmooth { get; init; } = true;
+    /// <summary>Gets the width of the soft edge of the magic-wand selection in pixels of the image (0 = hard edge).</summary>
+    public double WandFeather { get; init; }
 }
 
 /// <summary>A magic-wand step: a click with its settings, or "invert" (see <see cref="WandStep"/>).</summary>

@@ -194,6 +194,87 @@ public class MagicWandTests
     }
 
     [Fact]
+    public void Feather_FadesOverTheGivenWidth_HalfInsideHalfOutside()
+    {
+        var half = new float[W * H];                                   // the left half (x < 30) selected
+        for (var y = 0; y < H; y++)
+        for (var x = 0; x < 30; x++) half[y * W + x] = 1;
+        var soft = MagicWand.Feather(half, W, H, 10);
+        float At(int x, int y) => soft[y * W + x];
+
+        // Triangle kernel with half width h = 5: at distance d inside the border 1 − (1 − d / h)² / 2
+        Assert.Equal(1f, At(24, 20));                                  // 5.5 px inside: beyond the half width
+        Assert.InRange(At(26, 20), 0.94f, 0.98f);                      // 3.5 px: 0.955
+        Assert.Equal(1f, At(29, 20) + At(30, 20), 4);                  // symmetric around the border between 29 and 30
+        Assert.InRange(At(29, 20), 0.57f, 0.63f);                      // 0.5 px: 0.595
+        Assert.InRange(At(33, 20), 0.02f, 0.06f);
+        Assert.Equal(0f, At(35, 20));
+        for (var x = 26; x < 33; x++) Assert.True(At(x, 20) > At(x + 1, 20));   // falling steadily
+        for (var y = 0; y < H; y++) Assert.Equal(At(27, 20), At(27, y));       // the image border is no edge
+    }
+
+    [Fact]
+    public void Feather_LetsSinglePixelsFade_InsteadOfGrowingAnEdgeAroundThem()
+    {
+        // Noise leaves single pixels out of a selected background: they must not turn into half-transparent spots
+        var full = Enumerable.Repeat(1f, W * H).ToArray();
+        full[20 * W + 30] = 0;
+        var soft = MagicWand.Feather(full, W, H, 20);
+        Assert.InRange(soft[20 * W + 30], 0.98f, 1f);                  // a dent of (2 / 20)² = 1 %
+        Assert.InRange(soft[20 * W + 36], 0.995f, 1f);
+        Assert.Equal(1f, soft[20 * W + 45]);
+        var dot = new float[W * H];
+        dot[20 * W + 30] = 1;
+        Assert.InRange(MagicWand.Feather(dot, W, H, 20).Max(), 0, 0.02f);
+    }
+
+    [Fact]
+    public void Feather_LeavesNarrowEdgesAndUniformSelectionsAlone()
+    {
+        var some = new float[] { 0, 0.4f, 0.6f, 1 };
+        Assert.Same(some, MagicWand.Feather(some, 2, 2, 0.5));          // under one pixel: unchanged
+        Assert.Same(some, MagicWand.Feather(some, 2, 2, double.NaN));
+        Assert.All(MagicWand.Feather(Enumerable.Repeat(1f, 12).ToArray(), 4, 3, 20), v => Assert.Equal(1f, v, 5));   // the border is no edge
+        Assert.All(MagicWand.Feather(new float[12], 4, 3, 20), v => Assert.Equal(0f, v));
+    }
+
+    [Fact]
+    public void SoftEdge_IsTakenAsSet_InsteadOfSnappingToTheColourEdge()
+    {
+        using var img = Photo(300, 200);                               // the red square spans x 100 … 199, y 66 … 132
+        var region = new SourceRect(0, 0, 300, 200);
+        var mask = BackgroundRemover.Plain(img, region);
+        var selection = MagicWand.Select(new WandImage(mask.Guide, mask.Width, mask.Height), [new WandStep(WandOp.New, 5, 5, 20, true, 1)],
+            (x, y) => BackgroundRemover.ToWorkGrid(region, x, y), smooth: true);
+        var soft = MagicWand.Feather(selection, mask.Width, mask.Height, 20);
+        var marked = BackgroundRemover.WithoutSelection(mask, soft);
+        var alpha = BackgroundRemover.Edit(marked, [], null);
+
+        int[] Row(float[]? edge)
+        {
+            using var result = BackgroundRemover.Compose(img, marked, alpha, BackgroundMode.Transparent, 0, CancellationToken.None, soft: edge);
+            using var pixels = result.GetPixelsUnsafe();
+            var rgba = pixels.ToShortArray(0, 100, 300, 1, "RGBA")!;
+            return rgba.Select(v => (int)v).ToArray();
+        }
+        var set = Row(soft);
+        int Alpha(int x) => set[x * 4 + 3];
+        // Half width 10: 4.5 px outside the square (1 − 0.55)² / 2 = 0.151 visible; 4.5 px inside 0.849
+        Assert.InRange(Alpha(95), 0.135 * 65535, 0.17 * 65535);
+        Assert.InRange(Alpha(104), 0.83 * 65535, 0.865 * 65535);
+        Assert.InRange(Alpha(99) + Alpha(100), 65535 - 64, 65535 + 64);
+        Assert.Equal(0, Alpha(85));
+        Assert.InRange(Alpha(115), 65535 - 64, 65535);               // beyond the soft edge: refined as usual
+        Assert.InRange(set[95 * 4], 52428 - 64, 52428 + 64);           // the photo fades out: grey stays grey
+        Assert.InRange(set[104 * 4 + 1], 6553 - 64, 6553 + 64);         // and red stays red
+
+        var refined = Row(null);                                        // the refinement snaps the edge back towards a step
+        int Step(int[] row, int x) => row[(x + 1) * 4 + 3] - row[x * 4 + 3];
+        Assert.InRange(Step(set, 99) - Step(set, 98), -0.02 * 65535, 0.02 * 65535);   // across the colour edge the ramp goes on evenly
+        Assert.True(Step(refined, 99) - Step(refined, 98) > 0.1 * 65535);             // refined: a jump there
+    }
+
+    [Fact]
     public void WorkGrid_MapsPixelsOfLargeRegions_OntoTheReducedGrid()
     {
         var region = new SourceRect(100, 50, 4096, 2048);

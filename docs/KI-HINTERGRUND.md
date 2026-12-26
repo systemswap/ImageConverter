@@ -1,6 +1,6 @@
 # Hintergrund entfernen
 
-Stand 26.12.2026 (0.12.43 beta). Eigene Rubrik „Hintergrund“ in der Leiste links. Das Modell stellt das Motiv frei, der
+Stand 26.12.2026 (0.12.44 beta). Eigene Rubrik „Hintergrund“ in der Leiste links. Das Modell stellt das Motiv frei, der
 Zauberstab wählt Flächen ähnlicher Farbe als Hintergrund aus (mit oder ohne Modell); der Hintergrund wird **transparent** oder
 **unscharf** (Porträt-Effekt, Regler „Stärke“). Ein Bildschritt im Pixelbild wie
 „Entfernt“: Zeile „Hintergrund entfernt“ / „Hintergrund unscharf“ in „Bearbeitungen“, Rückgängig mit Strg+Z, vor
@@ -44,8 +44,9 @@ Geometrie, Größe/Upscaling und allen Filtern.
 
 ## Zauberstab
 
-Eigene Gruppe „Zauberstab“ unter „Hintergrund“: Ein Klick wählt eine Fläche ähnlicher Farbe aus; was ausgewählt ist, wird mit
-„Hintergrund entfernen“ bzw. „unscharf machen“ zum Hintergrund. Die Gruppe wählt nur aus, gerechnet wird mit dem Knopf der Rubrik.
+Eigene Gruppe „Zauberstab“ unter „Hintergrund“: Ein Klick wählt eine Fläche ähnlicher Farbe aus. Auswählen ändert am Bild noch
+nichts; erst **„Auswahl entfernen“** (Modus „Unscharf“: „Auswahl unscharf machen“) unter „Letzter Klick“/„Auswahl aufheben“ macht
+das Ausgewählte zum Hintergrund. So lässt sich die Auswahl in Ruhe aus mehreren Klicks zusammensetzen.
 
 - **Maus:** „Zauberstab“ in der Zeile „Maus“ oder einer der drei Modusknöpfe macht die Maus zum Zauberstab.
 - **Neu / Hinzufügen / Abziehen** (Symbolknöpfe): was ein Klick tut. Umschalt + Klick fügt immer hinzu, Alt + Klick zieht immer
@@ -62,25 +63,42 @@ Eigene Gruppe „Zauberstab“ unter „Hintergrund“: Ein Klick wählt eine Fl
   über langsame Verläufe ins ganze Bild. Der angeklickte Pixel gehört immer dazu.
 - **Nur zusammenhängende Fläche** (voreingestellt): von der Klickstelle über die vier Nachbarn gefüllt; aus: jede Stelle
   ähnlicher Farbe im sichtbaren Bild.
-- **Kante glätten** (voreingestellt): Pixel an der Kante bekommen den Anteil ausgewählter Pixel in ihrem 3 × 3-Feld (die Fläche
-  bleibt gleich). Beim Anwenden verfeinert der Guided Filter die Kante zusätzlich am Foto, wie nach einem Modell.
-- **Vorschau:** die Auswahl blau getönt (45 %), die Kante gestrichelt hell/dunkel, darunter „Ausgewählt: … % des sichtbaren
-  Bildes“. Nach dem Anwenden ausgeblendet, bis ein Klick oder eine Einstellung sie ändert.
+- **Weicher Rand** 0–100 px (Pixel des Bildes): wie breit die Kante der Auswahl ausläuft, je zur Hälfte innen und außen.
+  - **0** (voreingestellt): Pixel an der Kante bekommen den Anteil ausgewählter Pixel in ihrem 3 × 3-Feld, beim Entfernen
+    verfeinert der Guided Filter die Kante am Foto, wie nach einem Modell – sie sitzt dann auf der Farbkante.
+  - **Mehr als 0:** die Auswahl wird mit einem Dreieckskern dieser Gesamtbreite weichgezeichnet (zwei Kastenfilter halber Breite
+    je Zeile und Spalte, `MagicWand.Feather`). An einer geraden Kante fällt der Wert über genau diese Breite in einer S-Kurve
+    von 1 auf 0, die Mitte liegt auf der Kante; sichtbar (10–90 %) ist etwa die halbe Breite. Im weichen Rand nimmt `Compose`
+    die Maske, wie sie eingestellt ist, mit den Farben des Fotos (wie eine Ebenenmaske) – der Guided Filter würde den Übergang
+    an der Farbkante wieder zur Stufe machen. An den Enden des Rands (Werte unter 5 % bzw. über 95 %) wird stufenlos in die
+    verfeinerte Maske übergeblendet.
+  - **Weichzeichnen statt Abstand zur Kante:** Ein Weichzeichner wiegt Flächen. Einzelne Pixel, die Rauschen aus einem
+    ausgewählten Hintergrund herausnimmt, bleiben eine Delle von (2 / Breite)² – über den Abstand zur Kante bekäme jeder davon
+    einen eigenen Rand und würde ein halbdurchsichtiger Fleck so breit wie der Rand (Fehlergedächtnis Nr. 136). Ecken werden
+    gerundet, viel dünnere Teile als der Rand verblassen – wie man es von einer weichen Kante erwartet.
+- **Vorschau:** die Auswahl blau getönt (45 %, mit weichem Rand auslaufend), die Kante gestrichelt hell/dunkel, darunter
+  „Ausgewählt: … % des sichtbaren Bildes“. Nach dem Entfernen ausgeblendet, bis ein Klick oder eine Einstellung sie ändert.
+- **„Auswahl entfernen“** rechnet wie „Hintergrund entfernen“ vom Bild vor dem letzten Hintergrund-Schritt neu und ersetzt ihn.
+  Hatte dieser Schritt ein Modell (und ist es noch installiert), bleibt es: die gemerkte Maske des Modells plus die Auswahl,
+  ohne neue Erkennung (Sekunden statt der Rechenzeit des Modells); sonst „Ohne Modell“. Die Auswahl in der Modellliste zählt
+  dafür nicht. „Hintergrund entfernen“ oben rechnet mit dem gewählten Modell und nimmt eine vorhandene Auswahl mit.
 - **Mit Modell:** die Auswahl wird zusätzlich zur Erkennung Hintergrund (Alpha × (1 − Auswahl)); danach wirken Rot und Grün wie
   sonst (Grün behält auch Ausgewähltes). In „Bearbeitungen“: „BiRefNet lite + Zauberstab“.
 - **Ohne Modell** (letzter Eintrag der Modellliste, ohne installiertes Modell der einzige): alles ist Motiv, nur die Auswahl ist
   Hintergrund – schnell und genau bei einfarbigem Hintergrund, etwa Produktfotos vor Weiß. Rot entfernt dann ganze nicht
-  ausgewählte Flächen, die der Strich berührt. Ohne Auswahl rechnet „Anwenden“ nicht und sagt, dass erst geklickt werden muss.
+  ausgewählte Flächen, die der Strich berührt. Ohne Auswahl rechnet „Hintergrund entfernen“ nicht und sagt, dass erst geklickt
+  werden muss; „Auswahl entfernen“ erscheint erst mit einer Auswahl.
 - **Gerechnet** wird auf demselben verkleinerten Bereich wie die Maske des Modells (`BackgroundRemover.Guide`, lange Kante
   ≤ 2048): Die Vorschau zeigt genau, was „Anwenden“ entfernt, und das Anwenden nimmt die Auswahl der Vorschau. Die Klicks
   liegen im Pixelbild (vor der Geometrie): Sie bleiben beim Drehen, Spiegeln und Zuschneiden gültig; ein Klick außerhalb des
   sichtbaren Bereichs wählt nichts. `WandSelector` rechnet auf dem vorigen Ergebnis weiter, ein neuer Klick oder ein bewegter
   Regler kostet nur diesen einen Schritt.
-- **Projektdatei:** die Schritte (`wand`: Art, Stelle, Toleranz, zusammenhängend, Aufnahme) und `wandSmooth` im
+- **Projektdatei:** die Schritte (`wand`: Art, Stelle, Toleranz, zusammenhängend, Aufnahme) und `wandFeather` (weicher Rand in
+  Pixeln, 0 wenn nicht angegeben; `wandSmooth` aus 0.12.43 wird überlesen, die Kante ist bei 0 immer geglättet) im
   Hintergrund-Schritt; ohne Modell steht `wand-only` als Modell. Beim Laden wird die Auswahl aus den Klicks neu gerechnet
   (pixelgleich).
 - Tempo (Desktop, 32 Threads, 24 MP mit Rauschen): erster Klick 0,7 s (Bereich verkleinern, Oklab), jeder weitere Klick und jede
-  Reglerbewegung 0,2–0,3 s; Anwenden ohne Modell 1,8 s.
+  Reglerbewegung 0,2–0,3 s, weicher Rand 0,2 s; Entfernen ohne Modell 1,4–1,8 s, mit 100 px weichem Rand etwa 0,4 s mehr.
 - Code: `MagicWand`, `WandSelector`, `WandStep` (`Core/Imaging/MagicWand.cs`); `BackgroundRemover.Plain`, `WithoutSelection`,
   `ToWorkGrid`; `BackgroundViewModel.Wand.cs`; `CropView.WandActive`, `Overlay`. Tests: `MagicWandTests`,
   `ProjectStepsTests.MagicWand_SurvivesSavingAndReading_WithAndWithoutModel`; Prüfprogramm im unsichtbaren Fenster (Klicks mit

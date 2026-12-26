@@ -72,7 +72,7 @@
                                      Foreground="#2FA84F"
                                      ToolTip.Tip="{l:T 'Grob über etwas malen, das bleiben soll – es wird vor Rot geschützt, fehlende Teile werden genauer nachgerechnet.'}" />
                         <RadioButton GroupName="hgWerkzeug" Content="{l:T 'Zauberstab'}" IsChecked="{Binding IsWand}"
-                                     ToolTip.Tip="{l:T 'Auf den Hintergrund klicken: Die Fläche ähnlicher Farbe wird ausgewählt und beim Anwenden zum Hintergrund. Einstellungen in der Gruppe „Zauberstab“.'}" />
+                                     ToolTip.Tip="{l:T 'Auf den Hintergrund klicken: Die Fläche ähnlicher Farbe wird ausgewählt. Entfernt wird sie erst mit „Auswahl entfernen“ in der Gruppe „Zauberstab“.'}" />
                     </WrapPanel>
                 </Grid>
 
@@ -162,7 +162,7 @@
         </StackPanel>
     </HeaderedContentControl>
 
-    <!-- Zauberstab: Flächen ähnlicher Farbe auswählen (neu, hinzufügen, abziehen); Ausgewähltes wird beim Anwenden Hintergrund -->
+    <!-- Zauberstab: Flächen ähnlicher Farbe auswählen (neu, hinzufügen, abziehen); erst „Auswahl entfernen“ macht sie zum Hintergrund -->
     <HeaderedContentControl Header="{l:T 'ZAUBERSTAB'}" Name="WandGroup">
         <StackPanel>
             <Grid Classes="row" ColumnDefinitions="76,*">
@@ -201,10 +201,15 @@
             </Grid>
             <CheckBox Content="{l:T 'Nur zusammenhängende Fläche'}" IsChecked="{Binding WandContiguous}" Name="WandContiguousBox"
                       ToolTip.Tip="{l:T 'An: nur die Fläche, die mit dem Klick verbunden ist. Aus: jede Stelle ähnlicher Farbe im ganzen sichtbaren Bild.'}" />
-            <CheckBox Content="{l:T 'Kante glätten'}" IsChecked="{Binding WandSmooth}"
-                      ToolTip.Tip="{l:T 'Glättet die treppenartige Kante der Auswahl. Beim Anwenden wird die Kante zusätzlich am Foto verfeinert.'}" />
+            <Grid Classes="row" ColumnDefinitions="76,*,Auto">
+                <TextBlock Grid.Column="0" Classes="label" Text="{l:T 'Weicher Rand'}" TextWrapping="Wrap" />
+                <Slider Grid.Column="1" Minimum="0" Maximum="{x:Static ai:BackgroundViewModel.MaxWandFeather}" Name="WandFeatherSlider"
+                        TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding WandFeather}"
+                        ToolTip.Tip="{l:T 'Wie viele Pixel breit der Rand der Auswahl ausläuft, je zur Hälfte nach innen und außen. 0: scharfe Kante, beim Entfernen am Foto verfeinert.'}" />
+                <TextBlock Grid.Column="2" Classes="value" Text="{Binding WandFeatherLabel}" />
+            </Grid>
             <TextBlock Classes="hint" TextWrapping="Wrap" Margin="0,4,0,0"
-                       Text="{l:T 'Klick auf eine Farbfläche wählt sie aus; Umschalt + Klick fügt hinzu, Alt + Klick zieht ab. Ausgewähltes wird mit „Hintergrund entfernen“ bzw. „unscharf machen“ zum Hintergrund – zusammen mit dem Modell oder mit „Ohne Modell“ allein.'}" />
+                       Text="{l:T 'Klick auf eine Farbfläche wählt sie aus; Umschalt + Klick fügt hinzu, Alt + Klick zieht ab. Erst „Auswahl entfernen“ macht das Ausgewählte durchsichtig (bzw. unscharf); ein Ergebnis mit Modell bleibt dabei erhalten. „Hintergrund entfernen“ oben rechnet mit dem Modell und nimmt die Auswahl mit.'}" />
             <TextBlock Classes="hint" TextWrapping="Wrap" Margin="0,4,0,0" FontWeight="SemiBold" Name="WandInfoText"
                        IsVisible="{Binding WandInfo, Converter={x:Static ObjectConverters.IsNotNull}}"
                        Text="{Binding WandInfo}" />
@@ -216,6 +221,10 @@
                         Content="{l:T 'Auswahl aufheben'}" Command="{Binding ClearWandCommand}"
                         ToolTip.Tip="{l:T 'Die ganze Auswahl verwerfen; das nächste Anwenden ist wieder ohne Zauberstab.'}" />
             </Grid>
+            <Button Classes="primary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="0,6,0,0"
+                    Name="RemoveSelectionButton" IsVisible="{Binding HasWand}"
+                    Content="{Binding RemoveSelectionText}" Command="{Binding RemoveSelectionCommand}"
+                    ToolTip.Tip="{l:T 'Das Ausgewählte durchsichtig machen (bei „Unscharf“: weichzeichnen). War der Hintergrund schon mit einem Modell entfernt, bleibt das erhalten und die Auswahl kommt dazu – ohne neue Erkennung. Rückgängig mit Strg+Z.'}" />
         </StackPanel>
     </HeaderedContentControl>
     </StackPanel>

@@ -574,16 +574,19 @@ Gesichtsmodell? Gewicht der PiSA-Regler (λpix/λsem kosten einen zweiten UNet-L
   Projektdatei als `canvas` (fehlt = aus).
 - Noch nicht: das Bild in der Vorschau mit der Maus auf der Leinwand verschieben.
 
-### R. Zauberstab in der Rubrik Hintergrund (umgesetzt in 0.12.43 beta)
+### R. Zauberstab in der Rubrik Hintergrund (umgesetzt in 0.12.43 beta, Knopf „Auswahl entfernen“ und weicher Rand in 0.12.44 beta)
 
-- Eigene Gruppe „ZAUBERSTAB“ unter „HINTERGRUND“; sie **wählt nur aus**, angewendet wird mit „Hintergrund entfernen“ bzw.
-  „unscharf machen“. Ausgewähltes wird Hintergrund – zusammen mit der Maske des Modells oder mit „Ohne Modell“ allein (dann geht
-  die Rubrik auch ganz ohne heruntergeladenes Modell).
+- Eigene Gruppe „ZAUBERSTAB“ unter „HINTERGRUND“; Klicks **wählen nur aus**, erst der Knopf **„Auswahl entfernen“** (bzw.
+  „Auswahl unscharf machen“) unter „Letzter Klick“/„Auswahl aufheben“ macht das Ausgewählte zum Hintergrund. Ein vorhandenes
+  Ergebnis mit Modell bleibt dabei (gemerkte Maske, keine neue Erkennung); sonst „Ohne Modell“ allein (dann geht die Rubrik
+  auch ganz ohne heruntergeladenes Modell). „Hintergrund entfernen“ oben nimmt eine Auswahl mit.
 - Symbolknöpfe **Neu / Hinzufügen / Abziehen**, dazu Umschalt + Klick (hinzu) und Alt + Klick (ab); „Umkehren“, „Letzter Klick“,
   „Auswahl aufheben“.
 - **Toleranz** 0–100 als Abstand in Oklab (quadratisch, 30 voreingestellt), **Aufnahme** 1 Pixel / Mittel 3 × 3 / 5 × 5,
-  **Nur zusammenhängende Fläche** (4 Nachbarn) oder das ganze sichtbare Bild, **Kante glätten**. Toleranz, Aufnahme und
-  „zusammenhängend“ ändern auch den letzten Klick – die Auswahl folgt dem Regler.
+  **Nur zusammenhängende Fläche** (4 Nachbarn) oder das ganze sichtbare Bild. Toleranz, Aufnahme und „zusammenhängend“ ändern
+  auch den letzten Klick – die Auswahl folgt dem Regler.
+- **Weicher Rand** 0–100 px: wie viele Pixel breit die Kante ausläuft (je zur Hälfte innen und außen); 0 = scharfe Kante, am
+  Foto verfeinert. Mehr als 0 wird genau so übernommen, ohne Verfeinerung am Foto.
 - Einzelheiten, Gründe (Oklab statt Abstand je RGB-Kanal, Vergleich mit der Klickfarbe statt mit den Nachbarn) und Messungen:
   `docs/KI-HINTERGRUND.md`, Abschnitt „Zauberstab“.
 

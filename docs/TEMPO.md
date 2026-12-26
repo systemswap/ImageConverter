@@ -143,3 +143,13 @@ die Auswahl zeigt):
 | Toleranz geändert | 0,21 s |
 | Umschalt + Klick (hinzufügen) | 0,17 s |
 | Anwenden ohne Modell (Kanten am Foto, 24 MP) | 1,8 s |
+
+Weicher Rand (0.12.44 beta, gleiches Bild): Weichzeichnen der Auswahl auf dem verkleinerten Bereich mit zwei Kastenfiltern je
+Richtung über laufende Summen – die Zeit hängt nicht von der Breite ab. Streuung im Prüfprogramm groß (derselbe Schritt 1,4–3,7 s).
+
+| | Zeit |
+|---|---|
+| weicher Rand 40 px bzw. 100 px (Anzeige) | 0,18 s bzw. 0,22 s |
+| Auswahl entfernen ohne weichen Rand | 1,4 s |
+| Auswahl entfernen mit 100 px weichem Rand | 1,9–2,9 s |
+| Auswahl entfernen nach BiRefNet lite (gemerkte Maske, statt 10–17 s mit Erkennung) | 1,1–1,5 s |

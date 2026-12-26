@@ -15,9 +15,9 @@ using ImageMagick;
 namespace ImageConverter.Ai;
 
 /// <summary>
-/// Magic wand of the "Hintergrund" tab: clicks select areas of similar colour, new, added or taken away; what is
-/// selected becomes background on "Anwenden" – together with the model's mask, or alone with "Ohne Modell"
-/// (docs/KI-HINTERGRUND.md, „Zauberstab“).
+/// Magic wand of the "Hintergrund" tab: clicks select areas of similar colour, new, added or taken away; only "Auswahl
+/// entfernen" (or "Hintergrund entfernen" with the model) turns what is selected into background (docs/KI-HINTERGRUND.md,
+/// „Zauberstab“).
 /// </summary>
 /// <remarks>
 /// The clicks are kept in pixels of the pixel image, so they stay valid when the image is flipped, rotated or cropped.
@@ -85,8 +85,18 @@ public partial class BackgroundViewModel
     /// <summary>Only the area connected to the click; off: every pixel of a similar colour in the shown area.</summary>
     [ObservableProperty] public partial bool WandContiguous { get; set; } = true;
 
-    /// <summary>Smooths the jagged edge of the selection.</summary>
-    [ObservableProperty] public partial bool WandSmooth { get; set; } = true;
+    /// <summary>
+    /// Width of the soft edge of the selection in pixels of the image, half inside and half outside; 0 = a hard edge, refined
+    /// at the edges of the photo when applied (<see cref="MagicWand.Feather"/>, <see cref="BackgroundRemover.Compose"/>).
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(WandFeatherLabel))]
+    public partial double WandFeather { get; set; }
+
+    public string WandFeatherLabel => $"{WandFeather:0} px";
+
+    /// <summary>Widest soft edge the slider offers, in pixels.</summary>
+    public const double MaxWandFeather = 100;
 
     public IReadOnlyList<string> WandSamples => WandSampleLabels;
 
@@ -101,7 +111,7 @@ public partial class BackgroundViewModel
     partial void OnWandContiguousChanged(bool value) => RetuneLastClick();
     partial void OnSelectedWandSampleChanged(string value) => RetuneLastClick();
 
-    partial void OnWandSmoothChanged(bool value)
+    partial void OnWandFeatherChanged(double value)
     {
         if (WandSteps.Count > 0) WandApplied = false;
         RefreshWand();
@@ -121,7 +131,7 @@ public partial class BackgroundViewModel
     /// <summary>The steps of the selection, oldest first; click positions in pixels of the pixel image.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasWand))]
-    [NotifyCanExecuteChangedFor(nameof(UndoWandCommand), nameof(ClearWandCommand))]
+    [NotifyCanExecuteChangedFor(nameof(UndoWandCommand), nameof(ClearWandCommand), nameof(RemoveSelectionCommand))]
     public partial IReadOnlyList<WandStep> WandSteps { get; set; } = [];
 
     public bool HasWand => WandSteps.Count > 0;
@@ -198,6 +208,26 @@ public partial class BackgroundViewModel
         RefreshWand();
     }
 
+    /// <summary>"Auswahl entfernen" or, with a blurred background, "Auswahl unscharf machen".</summary>
+    public string RemoveSelectionText => Mode == BackgroundMode.Blur ? Tr.T("Auswahl unscharf machen") : Tr.T("Auswahl entfernen");
+
+    private bool CanRemoveSelection => HasWand && !IsRunning && _main.HasImage && !_main.IsEditing;
+
+    /// <summary>
+    /// Turns what is selected into background (transparent or blurred, as chosen in the tab). A result of the model stays:
+    /// the last background step with a model is computed again with its remembered mask and the selection – no new
+    /// detection; without such a step only the selection counts.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanRemoveSelection))]
+    private Task RemoveSelection() => Run(ModelToKeep());
+
+    /// <summary>The model of the last background step if it had one that is still installed; otherwise <see cref="WandOnly"/>.</summary>
+    private AiModel ModelToKeep() =>
+        _main.LastStep(ImageStepKind.Background)?.Step.Spec is BackgroundStepSpec { ModelId: var id } && id != WandOnlyId
+        && Available.FirstOrDefault(m => m.Id == id) is { } model
+            ? model
+            : WandOnly;
+
     private void ClearWandSteps()
     {
         WandSteps = [];
@@ -209,15 +239,24 @@ public partial class BackgroundViewModel
     /// <summary>Takes the selection of the wand steps out of a mask (as background); the mask itself if there are none.</summary>
     /// <param name="mask">Mask of the model or <see cref="BackgroundRemover.Plain"/>.</param>
     /// <param name="steps">Wand steps in pixels of the pixel image.</param>
-    /// <param name="smooth">Smooth edges.</param>
+    /// <param name="feather">Width of the soft edge in pixels of the image (<see cref="WandFeather"/>).</param>
     /// <param name="selector">The selector of the preview if it was computed on the same image and region; null = compute.</param>
-    private static BackgroundMask WithWand(BackgroundMask mask, IReadOnlyList<WandStep> steps, bool smooth, WandSelector? selector)
+    /// <returns>The mask, and the softened selection for <see cref="BackgroundRemover.Compose"/> (null with a hard edge).</returns>
+    private static (BackgroundMask Mask, float[]? Soft) WithWand(BackgroundMask mask, IReadOnlyList<WandStep> steps, double feather, WandSelector? selector)
     {
-        if (steps.Count == 0) return mask;
+        if (steps.Count == 0) return (mask, null);
         var selection = selector is { Image: var img } && img.Width == mask.Width && img.Height == mask.Height
-            ? selector.Select(steps, smooth)
-            : MagicWand.Select(new WandImage(mask.Guide, mask.Width, mask.Height), steps, (x, y) => BackgroundRemover.ToWorkGrid(mask.Region, x, y), smooth);
-        return BackgroundRemover.WithoutSelection(mask, selection);
+            ? selector.Select(steps, true)
+            : MagicWand.Select(new WandImage(mask.Guide, mask.Width, mask.Height), steps, (x, y) => BackgroundRemover.ToWorkGrid(mask.Region, x, y), true);
+        var soft = Soften(selection, mask.Width, mask.Height, mask.Region, feather);
+        return (BackgroundRemover.WithoutSelection(mask, soft ?? selection), soft);
+    }
+
+    /// <summary>The selection with its soft edge on the working grid; null when the edge is narrower than one grid pixel.</summary>
+    private static float[]? Soften(float[] selection, int w, int h, SourceRect region, double feather)
+    {
+        var edge = feather * BackgroundRemover.WorkScale(region);
+        return edge >= 1 ? MagicWand.Feather(selection, w, h, edge) : null;
     }
 
     // ------------------------------------------------------------ Preview
@@ -228,7 +267,7 @@ public partial class BackgroundViewModel
     private bool _wandBusy, _wandAgain;
 
     /// <summary>What the overlay is computed from, read on the UI thread.</summary>
-    private sealed record WandInput(MagickImage Start, SourceRect Region, WandStep[] Steps, bool Smooth, int PixelWidth, int PixelHeight,
+    private sealed record WandInput(MagickImage Start, SourceRect Region, WandStep[] Steps, double Feather, int PixelWidth, int PixelHeight,
         AiPreviewSize Size, (GeometryRecipe Recipe, GeometryStages Stages) Geometry, WandSelector? Selector);
 
     /// <summary>
@@ -258,7 +297,7 @@ public partial class BackgroundViewModel
                 if (_wandAgain) continue;   // changed meanwhile: compute the newest state
                 _wand = (input.Start, input.Region, selector);
                 WandOverlay = ImageConverter.Imaging.BitmapOps.FromBgra(frame.Bgra, frame.Width, frame.Height);
-                WandInfo = Tr.T("Ausgewählt: {0:0.#} % des sichtbaren Bildes – wird beim Anwenden zum Hintergrund.", share * 100);
+                WandInfo = Tr.T("Ausgewählt: {0:0.#} % des sichtbaren Bildes.", share * 100);
                 return;
             }
         }
@@ -285,7 +324,7 @@ public partial class BackgroundViewModel
         var preview = _main.PreviewSize();
         var size = AiPreviewSize.Fit(pw, ph, Math.Max(preview.Width, preview.Height));
         var selector = _wand is { } w && ReferenceEquals(w.Image, start) && w.Region == region ? w.Selector : null;
-        return new WandInput(start, region, WandSteps.ToArray(), WandSmooth, pw, ph, size, _main.ShownGeometry, selector);
+        return new WandInput(start, region, WandSteps.ToArray(), WandFeather, pw, ph, size, _main.ShownGeometry, selector);
     }
 
     /// <summary>Computes the selection and draws it over the whole pixel image at preview size, then with the geometry shown.</summary>
@@ -299,8 +338,9 @@ public partial class BackgroundViewModel
             selector = new WandSelector(new WandImage(BackgroundRemover.Guide(input.Start, region), w, h),
                 (x, y) => BackgroundRemover.ToWorkGrid(region, x, y));
         }
-        var selection = selector.Select(input.Steps, input.Smooth);
         int gw = selector.Image.Width, gh = selector.Image.Height;
+        var selection = selector.Select(input.Steps, true);
+        selection = Soften(selection, gw, gh, region, input.Feather) ?? selection;   // shown as it will be applied
         var share = selection.Length == 0 ? 0 : selection.Average(v => (double)v);
 
         // Selection on the preview grid of the whole pixel image (0 outside the shown region)

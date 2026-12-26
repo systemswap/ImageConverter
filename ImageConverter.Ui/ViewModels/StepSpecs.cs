@@ -43,11 +43,12 @@ internal sealed record RetouchStepSpec(string ModelId, IReadOnlyList<BrushStroke
 /// <param name="Blur">Strength of the blur, 0…1.</param>
 /// <param name="Wand">Magic-wand steps, click positions in pixels of the pixel image; what they select is background.
 /// null or empty for none.</param>
-/// <param name="WandSmooth">Whether the wand smoothed the edges of its selection.</param>
+/// <param name="WandFeather">Width of the soft edge of the wand selection in pixels of the image; 0 = a hard edge refined at
+/// the photo.</param>
 /// <remarks><see cref="ModelId"/> is <see cref="ImageConverter.Ai.BackgroundViewModel.WandOnlyId"/> when no model ran and
 /// only the wand said what is background.</remarks>
 internal sealed record BackgroundStepSpec(string ModelId, SourceRect Region, IReadOnlyList<BrushStroke> Strokes,
-    BackgroundMode Mode, double Blur, IReadOnlyList<WandStep>? Wand = null, bool WandSmooth = true) : StepSpec;
+    BackgroundMode Mode, double Blur, IReadOnlyList<WandStep>? Wand = null, double WandFeather = 0) : StepSpec;
 
 /// <summary>"Apply selection" on the pixel image: the image steps switched off at that time were taken out.</summary>
 /// <param name="Skip">Kinds of step taken out (AI, removal, background).</param>

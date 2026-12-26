@@ -218,6 +218,84 @@ public static class MagicWand
         return Combine(selection, Area(image, x, y, step.Tolerance, step.Contiguous, step.Sample, smooth), step.Op);
     }
 
+    /// <summary>
+    /// Softens the edge of a selection over a given width: across a straight border the value falls from 1 to 0 over exactly
+    /// that many pixels, half inside and half outside, in a smooth S-curve. The image border is no edge of the selection.
+    /// </summary>
+    /// <param name="selection">0 … 1 per pixel (not modified).</param>
+    /// <param name="width">Image width in pixels.</param>
+    /// <param name="height">Image height in pixels.</param>
+    /// <param name="edge">Width of the soft edge in pixels; below 1 the selection is returned unchanged.</param>
+    /// <returns>The softened selection (a new array), or <paramref name="selection"/> itself.</returns>
+    /// <remarks>
+    /// The selection is blurred with a triangle kernel of the given total width (two box filters of half the width, along rows
+    /// and columns; the image continues with its edge values). A blur weighs areas: a single pixel left out by noise in the
+    /// background stays a dent of (2 / width)² instead of growing a soft edge of its own – softening by the distance to the
+    /// border did that and turned every such pixel into a half-transparent spot as wide as the edge (No. 136). Corners are rounded and
+    /// parts much thinner than the edge fade, as expected of a soft edge. Row and column variances are equal, so the visible
+    /// width hardly depends on the direction of the border.
+    /// </remarks>
+    public static float[] Feather(float[] selection, int width, int height, double edge)
+    {
+        if (!(edge >= 1)) return selection;
+        var box = edge / 2;
+        var a = (float[])selection.Clone();
+        var b = new float[a.Length];
+        BoxRows(a, b, width, height, box);
+        BoxRows(b, a, width, height, box);
+        Transpose(a, b, width, height);
+        BoxRows(b, a, height, width, box);
+        BoxRows(a, b, height, width, box);
+        Transpose(b, a, height, width);
+        for (var i = 0; i < a.Length; i++) a[i] = Math.Clamp(a[i], 0, 1);
+        return a;
+    }
+
+    /// <summary>
+    /// Mean over a box of <paramref name="length"/> pixels (also fractional) around every pixel of each row, with the pixels
+    /// as constant over their width and the row continued with its first and last value.
+    /// </summary>
+    private static void BoxRows(float[] source, float[] target, int width, int height, double length)
+    {
+        var half = length / 2;
+        Parallel.For(0, height, () => new double[width + 1], (y, _, sum) =>
+        {
+            var row = y * width;
+            sum[0] = 0;
+            for (var x = 0; x < width; x++) sum[x + 1] = sum[x] + source[row + x];
+            // Integral of the row from the left edge of pixel 0 to position u (pixel x covers u = x … x + 1)
+            double Integral(double u)
+            {
+                if (u <= 0) return source[row] * u;
+                if (u >= width) return sum[width] + source[row + width - 1] * (u - width);
+                var k = (int)u;
+                return sum[k] + source[row + k] * (u - k);
+            }
+            for (var x = 0; x < width; x++)
+            {
+                var centre = x + 0.5;
+                target[row + x] = (float)((Integral(centre + half) - Integral(centre - half)) / length);
+            }
+            return sum;
+        }, _ => { });
+    }
+
+    private static void Transpose(float[] source, float[] target, int width, int height)
+    {
+        const int tile = 32;
+        Parallel.For(0, (height + tile - 1) / tile, ty =>
+        {
+            int y0 = ty * tile, y1 = Math.Min(height, y0 + tile);
+            for (var x0 = 0; x0 < width; x0 += tile)
+            {
+                var x1 = Math.Min(width, x0 + tile);
+                for (var y = y0; y < y1; y++)
+                for (var x = x0; x < x1; x++)
+                    target[x * height + y] = source[y * width + x];
+            }
+        });
+    }
+
     /// <summary>Share of selected pixels in the 3 × 3 square, for the pixels where it is mixed (the edge).</summary>
     private static float[] Smooth(float[] binary, int w, int h)
     {

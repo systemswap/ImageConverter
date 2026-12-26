@@ -3297,3 +3297,25 @@ Test oder Nachweis.
   echten Fensters annehmen, dass ein Symbol sichtbar ist.
 - **Wo im Code:** `BackgroundPanel.axaml` (Gruppe „ZAUBERSTAB“), Stil `Button.toolmode` in `Styles/Controls.axaml`. **Test:**
   Prüfprogramm im unsichtbaren Fenster, Aufnahme `zauberstab-gespiegelt.png` (Symbole sichtbar, gewählter Knopf in Akzentfarbe).
+
+## 136. Zauberstab: weicher Rand über den Abstand zur Kante machte aus jedem Rauschpixel einen Fleck
+
+- **Entdeckt:** 26.12.2026 beim Bau des weichen Rands (0.12.44-beta), vor der Veröffentlichung, im Tempo-Lauf des
+  Prüfprogramms: Mit 40 bzw. 100 px weichem Rand sank der Anteil der Auswahl auf einem verrauschten 24-MP-Bild von 99,9 % auf
+  99,7 bzw. 99,2 %, obwohl ein weicher Rand die Fläche kaum ändern dürfte. **Behoben:** im selben Stand, vor dem Commit.
+- **Was:** Der erste Entwurf von `MagicWand.Feather` rechnete je Pixel den genauen Abstand zur Kante der Auswahl (euklidische
+  Abstandstransformation) und legte darüber eine S-Kurve der eingestellten Breite. Jeder einzelne Pixel, den Rauschen aus einem
+  ausgewählten Hintergrund herausnimmt, bekam so einen eigenen Rand: Aus einem Pixel wurde ein Fleck so breit wie der Rand, in
+  der Mitte nur zur Hälfte entfernt – nach dem Entfernen halbdurchsichtige Flecken überall im Hintergrund.
+- **Warum:** Der Abstand zur Kante kennt keine Fläche; ein Pixel ist für ihn eine ebenso gute Kante wie der Umriss des Motivs.
+- **Lösung:** Weichzeichnen der Auswahl mit einem Dreieckskern der eingestellten Gesamtbreite (zwei Kastenfilter halber Breite je
+  Zeile und Spalte, laufende Summen, Rand des Bildes fortgesetzt). An einer geraden Kante läuft der Wert über genau diese Breite
+  aus, die Mitte auf der Kante; ein einzelner Pixel bleibt eine Delle von (2 / Breite)², bei 20 px also 1 %. Die Zeit hängt nicht
+  von der Breite ab. Verworfen: kleine Inseln vor dem Abstand entfernen – eine willkürliche Grenze, und dünne Teile bekämen
+  trotzdem einen Rand voller Breite; Gauß-Weichzeichner – kein fester Rand, der eingestellte Wert wäre keine Breite.
+- **Nicht tun:** eine weiche Auswahlkante aus dem Abstand zur Kante rechnen; einen weichen Rand nur an einer glatten
+  Testfläche prüfen, nicht auch an einem verrauschten Bild.
+- **Wo im Code:** `MagicWand.Feather`, `BoxRows`; verwendet von `BackgroundViewModel.Soften` und `BackgroundRemover.Compose`
+  (Parameter `soft`). **Test:** `MagicWandTests.Feather_LetsSinglePixelsFade_InsteadOfGrowingAnEdgeAroundThem` (alter Entwurf:
+  0,46 statt ≥ 0,98), `…Feather_FadesOverTheGivenWidth_HalfInsideHalfOutside`, `…SoftEdge_IsTakenAsSet_…`; Prüfprogramm
+  `zauberstab-tempo` (Anteil bleibt 99,9 %).

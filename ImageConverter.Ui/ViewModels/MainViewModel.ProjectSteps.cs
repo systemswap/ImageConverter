@@ -288,7 +288,7 @@ public partial class MainViewModel
             Wand = b.Wand is { Count: > 0 } wand
                 ? wand.Select(w => new ProjectWandStep { Op = w.Op, X = w.X, Y = w.Y, Tolerance = w.Tolerance, Contiguous = w.Contiguous, Sample = w.Sample }).ToList()
                 : null,
-            WandSmooth = b.WandSmooth,
+            WandFeather = b.WandFeather,
         },
         _ => throw new ArgumentException(s.Spec.GetType().Name, nameof(s)),
     };
@@ -325,6 +325,9 @@ public partial class MainViewModel
     /// <summary>Largest number of magic-wand steps per background step read from a project file.</summary>
     private const int MaxWandSteps = 10_000;
 
+    /// <summary>Widest soft edge of a magic-wand selection read from a project file, in pixels.</summary>
+    private const double MaxWandFeather = 1000;
+
     /// <summary>A step from the project file.</summary>
     /// <exception cref="ProjectFileException">Unknown kind, values missing or not finite.</exception>
     internal static SavedStep FromProject(ProjectStep p)
@@ -350,7 +353,7 @@ public partial class MainViewModel
             case ImageStepKind.Background:
                 if (p.Region is not [var x, var y, var w, var h] || w <= 0 || h <= 0 || !Enum.IsDefined(p.Mode)) throw Damaged();
                 spec = new BackgroundStepSpec(p.Model, new SourceRect(x, y, w, h), Strokes(p.Strokes), p.Mode, Math.Clamp(V(p.Blur), 0, 1),
-                    Wand(p.Wand), p.WandSmooth);
+                    Wand(p.Wand), Math.Clamp(V(p.WandFeather), 0, MaxWandFeather));
                 break;
             default:
                 throw Damaged();
