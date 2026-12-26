@@ -194,27 +194,9 @@ public partial class MainViewModel
     /// <summary>The image steps of a file that its current image still contains (<see cref="LiveSteps"/>).</summary>
     private List<Snapshot> LiveStepsOf(string path) => LiveSteps(ImageStepsOf(path));
 
-    /// <summary>
-    /// The steps that are still part of the image. A step computed from an earlier image (a new attempt after later steps)
-    /// replaces everything from that image on, including the attempt before it; counting only the steps after it left that
-    /// attempt in, and repeating the chain then put AI on AI (No. 102).
-    /// </summary>
-    private static List<Snapshot> LiveSteps(List<Snapshot> steps)
-    {
-        var live = new List<Snapshot>();
-        foreach (var s in steps)
-        {
-            var from = s.Step!.Base is { } b && !ReferenceEquals(b, s.Image) ? live.FindLastIndex(x => ReferenceEquals(x.Image, b)) : -1;
-            if (from >= 0) live.RemoveRange(from, live.Count - from);
-            else
-            {
-                var gone = Math.Min(s.Step.Discards, live.Count);
-                live.RemoveRange(live.Count - gone, gone);
-            }
-            live.Add(s);
-        }
-        return live;
-    }
+    /// <summary>The steps that are still part of the image (<see cref="StepChain.Live"/>).</summary>
+    private static List<Snapshot> LiveSteps(List<Snapshot> steps) =>
+        StepChain.Live(steps.Select(s => ((object?)s.Image, (object?)s.Step!.Base, s.Step.Discards)).ToList()).Select(i => steps[i]).ToList();
 
     /// <summary>The live image steps after the last "Apply selection" (which made everything before it permanent).</summary>
     private List<Snapshot> StepsSinceApplied(string path)

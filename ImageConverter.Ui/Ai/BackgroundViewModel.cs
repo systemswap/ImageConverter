@@ -41,7 +41,8 @@ public enum BackgroundTool
 /// <remarks>
 /// The model works on the displayed area of the image (after crop). Its mask is kept: changing strokes, mode or blur
 /// computes again in a few seconds without the model. As with "Entfernen", a new attempt starts from the image before the
-/// last one instead of building on its result.
+/// last one instead of building on its result; the magic-wand selections removed in that step come along, so that what
+/// was removed stays removed (No. 138).
 /// </remarks>
 public partial class BackgroundViewModel : ViewModelBase, IBrushTool
 {
@@ -438,6 +439,8 @@ public partial class BackgroundViewModel : ViewModelBase, IBrushTool
     public string? AgainHint => _main.LastBackground() switch
     {
         null => null,
+        { Later: 0 } last when LastBackgroundSpec?.WandPasses.Count > 0 =>
+            Tr.T("Zu sehen: Ergebnis von {0}. Anwenden rechnet neu vom Bild vor dem Hintergrund-Schritt; mit dem Zauberstab Entferntes bleibt weg.", last.Detail),
         { Later: 0 } last => Tr.T("Zu sehen: Ergebnis von {0}. Anwenden rechnet neu vom Bild vor dem Hintergrund-Schritt.", last.Detail),
         { } last => Tr.T("Zu sehen: Ergebnis von {0}, danach weitere Bildschritte ({1}). Anwenden rechnet neu vom Bild vor dem Hintergrund-Schritt, die späteren Schritte sind dann nicht enthalten (Strg+Z holt sie zurück).", last.Detail, last.Later),
     };
@@ -463,7 +466,8 @@ public partial class BackgroundViewModel : ViewModelBase, IBrushTool
         var wandOnly = ReferenceEquals(chosen, WandOnly);
         var wand = WandSteps.ToArray();
         var wandFeather = WandFeather;
-        if (wandOnly && wand.Length == 0)
+        bool NothingSelected() => wandOnly && wand.Length == 0 && KeptSelections(LastBackgroundSpec, _wandAppliedIn, 0).Before.Count == 0;
+        if (NothingSelected())
         {
             Status = Tr.T("Ohne Modell sagt der Zauberstab, was Hintergrund ist: erst auf den Hintergrund klicken, dann „Auswahl entfernen“.");
             return;
@@ -476,12 +480,15 @@ public partial class BackgroundViewModel : ViewModelBase, IBrushTool
         }
         // Image steps switched off: the step works on what is displayed (No. 100)
         if (!await _main.TakeOverHiddenStepsAsync()) return;
+        if (NothingSelected()) return;   // the switched-off step was the one with the selections
         current = _main.CurrentImage ?? current;
 
-        // A new attempt starts from the image before the last background step, not from its result
+        // A new attempt starts from the image before the last background step, not from its result; the selections removed
+        // in that step stay background (No. 138)
         var earlier = _main.LastBackground();
         var start = earlier?.Base ?? current;
         var discards = earlier?.Later ?? 0;
+        var (before, adds) = KeptSelections(LastBackgroundSpec, _wandAppliedIn, wand.Length);
         int pw, ph;
         lock (start) (pw, ph) = ((int)start.Width, (int)start.Height);
         int nowW, nowH;
@@ -504,9 +511,11 @@ public partial class BackgroundViewModel : ViewModelBase, IBrushTool
         IsRunning = true;
         AppLog.Activity(wandOnly ? "Hintergrund: Zauberstab" : $"Hintergrund: {model.Name}");
         var clock = Stopwatch.StartNew();
-        Status = earlier is not null ? Tr.T("Rechnet mit {0} neu vom Bild vor dem Hintergrund-Schritt …", Tr.T(chosen.Name)) : Tr.T("Wird berechnet …");
-        // Show the image the new attempt starts from right away instead of the previous result
-        var shownOriginal = earlier is not null ? await ShowOriginalAsync(start) : null;
+        var detects = cached is null && !wandOnly;
+        Status = earlier is not null && detects ? Tr.T("Rechnet mit {0} neu vom Bild vor dem Hintergrund-Schritt …", Tr.T(chosen.Name)) : Tr.T("Wird berechnet …");
+        // While the model detects again (seconds), the image the new attempt starts from instead of the previous result; a
+        // quick run keeps the previous result until the new one is there, so that removed areas do not flash back (No. 138)
+        var shownOriginal = earlier is not null && detects ? await ShowOriginalAsync(start) : null;
         var expected = _seconds.TryGetValue(model.Id, out var s) ? s : Expected(model);
         var phase = cached is null && !wandOnly ? Tr.T("Hintergrund · Motiv wird erkannt (etwa {0:0} s) …", expected) : Tr.T("Hintergrund · Kanten …");
         _ai.ShowActivity(phase, 0, CancelCommand);
@@ -528,8 +537,11 @@ public partial class BackgroundViewModel : ViewModelBase, IBrushTool
                 ? BackgroundRemover.Compose(input, BackgroundRemover.Rebase(m, input), a, mode, blur, ct, k, f)
                 : throw new InvalidOperationException(Tr.T("Hintergrund-Schritt ohne Maske."));
             // For the project file: computed again from scratch there (detection, strokes, edges, composition)
-            var spec = new BackgroundStepSpec(chosen.Id, region, strokes, mode, blur, wand.Length > 0 ? wand : null, wandFeather);
-            var source = wandOnly ? Tr.T("Zauberstab") : wand.Length > 0 ? Tr.T("{0} + Zauberstab", Tr.T(chosen.Name)) : Tr.T(chosen.Name);
+            var spec = new BackgroundStepSpec(chosen.Id, region, strokes, mode, blur, wand.Length > 0 ? wand : null, wandFeather,
+                before.Count > 0 ? before : null);
+            var source = wandOnly ? Tr.T("Zauberstab") : spec.WandPasses.Count > 0 ? Tr.T("{0} + Zauberstab", Tr.T(chosen.Name)) : Tr.T(chosen.Name);
+            // A new selection is its own undo step (undo takes back only it); every other new attempt takes the place of the
+            // previous one (No. 99)
             var result = await _main.ApplyBackgroundAsync(_ =>
             {
                 // Opened only when needed: with the remembered mask, red strokes, mode and strength need no model
@@ -542,21 +554,22 @@ public partial class BackgroundViewModel : ViewModelBase, IBrushTool
                     _seconds[model.Id] = t.Elapsed.TotalSeconds;
                 }
                 Dispatcher.UIThread.Post(() => phase = Tr.T("Hintergrund · Kanten …"));
-                var (marked, soft) = WithWand(mask, wand, wandFeather, selector);
+                var (marked, soft) = WithWand(mask, spec.WandPasses, selector);
                 var alpha = BackgroundRemover.Edit(marked, strokes, wandOnly ? null : r => BackgroundRemover.Detect(start, r, Segment(), cts.Token), out var kept);
                 used = (marked with { Guide = [] }, alpha, kept, soft);   // the guide comes from the image a replay works on
                 return BackgroundRemover.Compose(start, marked, alpha, mode, blur, cts.Token, kept, soft);
             }, mode == BackgroundMode.Blur ? Tr.T("Hintergrund unscharf") : Tr.T("Hintergrund entfernt"),
-               mode == BackgroundMode.Blur ? $"{source} · {BlurStrength:0} %" : source, start, earlier is { Later: 0 }, discards, replay,
-               spec, current);
+               mode == BackgroundMode.Blur ? $"{source} · {BlurStrength:0} %" : source, start, earlier is { Later: 0 } && !adds, discards,
+               replay, spec, current);
 
             if (result is not null)
             {
                 if (mask is not null) _mask = (start, model.Id, mask);
                 StrokesApplied = strokes.Length > 0;
                 WandApplied = wand.Length > 0;
-                Status = wandOnly
-                    ? Tr.T("Fertig nach {0:0.0} s — rückgängig mit Strg+Z. Die Auswahl lässt sich weiter ändern und noch einmal entfernen; das rechnet vom Bild davor.",
+                _wandAppliedIn = wand.Length > 0 ? spec : null;
+                Status = wandOnly || wand.Length > 0 && cached is not null
+                    ? Tr.T("Fertig nach {0:0.0} s — rückgängig mit Strg+Z. Ein neuer Klick wählt weiter aus; das bisher Ausgewählte bleibt Hintergrund.",
                         clock.Elapsed.TotalSeconds)
                     : earlier is not null
                     ? Tr.T("Mit {0} neu vom Bild vor dem Hintergrund-Schritt gerechnet ({1:0.0} s). Rückgängig mit Strg+Z.",
@@ -616,7 +629,7 @@ public partial class BackgroundViewModel : ViewModelBase, IBrushTool
         {
             OnnxSegmentModel Segment() => new(_ai.Sessions.Get(model, path), model);
             var mask = wandOnly ? BackgroundRemover.Plain(input, region) : BackgroundRemover.Detect(input, region, Segment(), ct);
-            var (marked, soft) = WithWand(mask, spec.Wand ?? [], spec.WandFeather, null);
+            var (marked, soft) = WithWand(mask, spec.WandPasses, null);
             var alpha = BackgroundRemover.Edit(marked, spec.Strokes, wandOnly ? null : r => BackgroundRemover.Detect(input, r, Segment(), ct), out var kept);
             return BackgroundRemover.Compose(input, marked, alpha, spec.Mode, Math.Clamp(spec.Blur, 0, 1), ct, kept, soft);
         }

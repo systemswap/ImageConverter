@@ -576,12 +576,15 @@ Gesichtsmodell? Gewicht der PiSA-Regler (λpix/λsem kosten einen zweiten UNet-L
   Projektdatei als `canvas` (fehlt = aus).
 - Noch nicht: das Bild in der Vorschau mit der Maus auf der Leinwand verschieben.
 
-### R. Zauberstab in der Rubrik Hintergrund (umgesetzt in 0.12.43 beta, Knopf „Auswahl entfernen“ und weicher Rand in 0.12.44 beta, fotogenaue Kante in 0.12.46 beta)
+### R. Zauberstab in der Rubrik Hintergrund (umgesetzt in 0.12.43 beta, Knopf „Auswahl entfernen“ und weicher Rand in 0.12.44 beta, fotogenaue Kante in 0.12.46 beta, nacheinander entfernen in 0.12.47 beta)
 
 - Eigene Gruppe „ZAUBERSTAB“ unter „HINTERGRUND“; Klicks **wählen nur aus**, erst der Knopf **„Auswahl entfernen“** (bzw.
   „Auswahl unscharf machen“) unter „Letzter Klick“/„Auswahl aufheben“ macht das Ausgewählte zum Hintergrund. Ein vorhandenes
   Ergebnis mit Modell bleibt dabei (gemerkte Maske, keine neue Erkennung); sonst „Ohne Modell“ allein (dann geht die Rubrik
   auch ganz ohne heruntergeladenes Modell). „Hintergrund entfernen“ oben nimmt eine Auswahl mit.
+- **Entferntes bleibt weg:** Ein neuer Klick wählt danach weiter aus, das nächste „Auswahl entfernen“ kommt dazu und ist einzeln
+  rückgängig; jede Auswahl behält ihren weichen Rand, zwischen den Flächen bleibt keine Linie. Gerechnet wird alles gemeinsam vom
+  Bild davor.
 - Symbolknöpfe **Neu / Hinzufügen / Abziehen**, dazu Umschalt + Klick (hinzu) und Alt + Klick (ab); „Umkehren“, „Letzter Klick“,
   „Auswahl aufheben“.
 - **Toleranz** 0–100 als Abstand in Oklab (quadratisch, 30 voreingestellt), **Aufnahme** 1 Pixel / Mittel 3 × 3 / 5 × 5,

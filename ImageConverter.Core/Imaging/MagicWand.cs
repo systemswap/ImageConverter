@@ -428,6 +428,180 @@ public static class MagicWand
         double dl = lab[k] - l, da = lab[k + 1] - a, db = lab[k + 2] - b;
         return dl * dl + da * da + db * db;
     }
+
+    // A pixel counts as a mix of two background colours when it is no further from the line between them than this (sRGB)
+    private const float SeamDistance = 0.02f, SeamShare = 0.15f;
+
+    /// <summary>
+    /// Closes the thin seams between selected areas of different colour: pixels that no click selected because their colour is
+    /// a mix of the two backgrounds beside them.
+    /// </summary>
+    /// <param name="selection">0 or 1 per pixel of <paramref name="image"/> (not modified).</param>
+    /// <param name="image">Colours the selection was computed on.</param>
+    /// <returns>The selection with the seams (a new array).</returns>
+    /// <exception cref="ArgumentException">The selection has another size than the image.</exception>
+    /// <remarks>
+    /// Between a white background and the shadow next to it lies a line of light grey pixels that is too far from both clicks.
+    /// Left out, it counts as subject and stays visible as a thin line up to 12 % opaque (No. 138). A pixel is closed when,
+    /// along a row, a column or a diagonal, selected pixels lie on both sides within <see cref="MatteRadius"/> and its colour
+    /// lies on the line between their colours. A thin dark stroke between two white areas does not, and stays. With a single
+    /// click nothing changes in practice: a mix of two colours within its tolerance is within it as well.
+    /// </remarks>
+    public static float[] CloseSeams(float[] selection, WandImage image)
+    {
+        int w = image.Width, h = image.Height;
+        if (selection.Length != w * h) throw new ArgumentException($"{selection.Length} ≠ {w * h}", nameof(selection));
+        var rgb = image.Rgb;
+        var result = (float[])selection.Clone();
+        Parallel.For(0, h, y =>
+        {
+            for (var x = 0; x < w; x++)
+            {
+                var i = y * w + x;
+                if (selection[i] >= 0.5f) continue;
+                if (Between(1, 0) || Between(0, 1) || Between(1, 1) || Between(1, -1)) result[i] = 1;
+
+                bool Between(int dx, int dy) =>
+                    Nearest(dx, dy) is >= 0 and var a && Nearest(-dx, -dy) is >= 0 and var b && IsMix(rgb, i * 3, a * 3, b * 3);
+
+                // The nearest selected pixel in a direction, -1 for none within the radius
+                int Nearest(int dx, int dy)
+                {
+                    for (var d = 1; d <= MatteRadius; d++)
+                    {
+                        int xx = x + d * dx, yy = y + d * dy;
+                        if (xx < 0 || yy < 0 || xx >= w || yy >= h) return -1;
+                        if (selection[yy * w + xx] >= 0.5f) return yy * w + xx;
+                    }
+                    return -1;
+                }
+            }
+        });
+        return result;
+    }
+
+    /// <summary>Whether colour <paramref name="k"/> lies on the line between the colours <paramref name="a"/> and <paramref name="b"/>.</summary>
+    private static bool IsMix(float[] rgb, int k, int a, int b)
+    {
+        double length = 0, along = 0;
+        for (var c = 0; c < 3; c++)
+        {
+            double d = rgb[b + c] - rgb[a + c];
+            length += d * d;
+            along += (rgb[k + c] - rgb[a + c]) * d;
+        }
+        var t = length > 0 ? Math.Clamp(along / length, 0, 1) : 0;
+        double off = 0;
+        for (var c = 0; c < 3; c++)
+        {
+            var d = rgb[k + c] - (rgb[a + c] + t * (rgb[b + c] - rgb[a + c]));
+            off += d * d;
+        }
+        return Math.Sqrt(off) <= SeamDistance + SeamShare * Math.Sqrt(length);
+    }
+
+    private const int InnerWeight = 50;   // a selected pixel surrounded by selected ones, against one at an edge (Merge)
+
+    /// <summary>
+    /// The edge of several selections that all become background (removed one after the other in one background step): the
+    /// same as if they had been selected at once, but each keeps the width of its soft edge where it meets what stays.
+    /// </summary>
+    /// <param name="parts">The selections, oldest first: their pixels, 0 or 1 (<see cref="Select"/>), and the width of their
+    /// soft edge in pixels of the grid (0 = hard; below 1 counts as 1).</param>
+    /// <param name="image">Colours the selections were computed on.</param>
+    /// <param name="tolerance">Largest tolerance of the clicks of all selections (<see cref="Tolerance"/>).</param>
+    /// <returns>The share of background per pixel, and the soft edges for <see cref="Ai.BackgroundRemover.Compose"/> (null if
+    /// every selection has a hard edge). New arrays; the inputs are not modified.</returns>
+    /// <exception cref="ArgumentException">No selection, or one has another size than the image.</exception>
+    /// <remarks>
+    /// <para>The edge is computed once for the whole removed area (<see cref="CloseSeams"/>, <see cref="Matte"/>). Computed
+    /// for each selection on its own, pixels between two removed areas would stay half visible, and the edge pixels of the
+    /// subject that a later click happens to select would be cut away instead of getting their share.</para>
+    /// <para>With different soft edges the whole area is softened with each width, and at each pixel the results are mixed in
+    /// proportion to how many selected pixels of each width lie around, within the reach of the widest one. Softening each
+    /// selection on its own would run its soft edge out towards the area removed before as well: a shadow removed with a
+    /// soft edge would stay half visible as a strip along the former border to the white. Pixels inside a selection count
+    /// far more than those at its edge: a click also selects a thin line of mixed pixels along the edge of another object,
+    /// and that line must not soften it. Away from the other selections the result is that of the selection alone (No. 138).</para>
+    /// </remarks>
+    public static (float[] Edge, float[]? Soft) Merge(IReadOnlyList<(float[] Selection, double Feather)> parts, WandImage image, double tolerance)
+    {
+        int w = image.Width, h = image.Height, n = w * h;
+        if (parts.Count == 0 || parts.Any(p => p.Selection.Length != n)) throw new ArgumentException($"{parts.Count} × {n}", nameof(parts));
+        static float[] Either(IEnumerable<float[]> selections) => selections.Aggregate((a, b) => a.Zip(b, Math.Max).ToArray());
+        var edge = Matte(CloseSeams(Either(parts.Select(p => p.Selection)), image), image, tolerance);
+
+        // One group per width of soft edge: what is selected with it, and the whole area softened with it
+        var groups = parts.GroupBy(p => p.Feather > 0 ? Math.Max(1, p.Feather) : 0)
+            .Select(g => (Width: g.Key, Selection: Either(g.Select(p => p.Selection)), Edge: g.Key > 0 ? Feather(edge, w, h, g.Key) : edge))
+            .ToArray();
+        if (groups.Length == 1) return (groups[0].Edge, groups[0].Width > 0 ? groups[0].Edge : null);
+
+        var radius = Math.Max(MatteRadius, (int)Math.Ceiling(groups.Max(g => g.Width) / 2) + 1);
+        var weights = groups.Select(g => Weights(g.Selection, w, h)).ToArray();
+        var mixed = new float[n];
+        var soft = new float[n];
+        Parallel.For(0, h, y =>
+        {
+            for (var x = 0; x < w; x++)
+            {
+                var i = y * w + x;
+                double all = 0, softened = 0, sum = 0;
+                for (var g = 0; g < groups.Length; g++)
+                {
+                    double weight = InWindow(weights[g], x, y, radius, w, h);
+                    all += weight;
+                    sum += weight * groups[g].Edge[i];
+                    if (groups[g].Width > 0) softened += weight;
+                }
+                if (all <= 0)
+                {
+                    mixed[i] = edge[i];   // nothing selected within reach: no edge here
+                    continue;
+                }
+                mixed[i] = (float)(sum / all);
+                soft[i] = Ai.BackgroundRemover.SoftMark(mixed[i], softened / all);
+            }
+        });
+        return (mixed, soft);
+    }
+
+    /// <summary>
+    /// Summed-area table of the selected pixels, those surrounded by selected ones counting <see cref="InnerWeight"/> times:
+    /// [y · (width + 1) + x] = sum above and to the left.
+    /// </summary>
+    private static int[] Weights(float[] selection, int width, int height)
+    {
+        var stride = width + 1;
+        var table = new int[stride * (height + 1)];
+        for (var y = 0; y < height; y++)
+        {
+            var row = 0;
+            for (var x = 0; x < width; x++)
+            {
+                if (selection[y * width + x] >= 0.5f) row += IsInner(x, y) ? InnerWeight : 1;
+                table[(y + 1) * stride + x + 1] = table[y * stride + x + 1] + row;
+            }
+        }
+        return table;
+
+        bool IsInner(int x, int y)
+        {
+            for (var yy = Math.Max(0, y - 1); yy <= Math.Min(height - 1, y + 1); yy++)
+            for (var xx = Math.Max(0, x - 1); xx <= Math.Min(width - 1, x + 1); xx++)
+                if (selection[yy * width + xx] < 0.5f) return false;
+            return true;
+        }
+    }
+
+    /// <summary>Sum of a table from <see cref="Weights"/> in the square of the given radius around a pixel (clipped at the image border).</summary>
+    private static int InWindow(int[] table, int x, int y, int radius, int width, int height)
+    {
+        var stride = width + 1;
+        int left = Math.Max(0, x - radius), right = Math.Min(width - 1, x + radius) + 1;
+        int top = Math.Max(0, y - radius) * stride, bottom = (Math.Min(height - 1, y + radius) + 1) * stride;
+        return table[bottom + right] - table[bottom + left] - table[top + right] + table[top + left];
+    }
 }
 
 /// <summary>

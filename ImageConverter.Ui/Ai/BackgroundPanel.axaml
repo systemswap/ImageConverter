@@ -209,7 +209,7 @@
                 <TextBlock Grid.Column="2" Classes="value" Text="{Binding WandFeatherLabel}" />
             </Grid>
             <TextBlock Classes="hint" TextWrapping="Wrap" Margin="0,4,0,0"
-                       Text="{l:T 'Klick auf eine Farbfläche wählt sie aus; Umschalt + Klick fügt hinzu, Alt + Klick zieht ab. Erst „Auswahl entfernen“ macht das Ausgewählte durchsichtig (bzw. unscharf); ein Ergebnis mit Modell bleibt dabei erhalten. „Hintergrund entfernen“ oben rechnet mit dem Modell und nimmt die Auswahl mit.'}" />
+                       Text="{l:T 'Klick auf eine Farbfläche wählt sie aus; Umschalt + Klick fügt hinzu, Alt + Klick zieht ab. Erst „Auswahl entfernen“ macht das Ausgewählte durchsichtig (bzw. unscharf); danach wählt ein neuer Klick weiter aus, das Entfernte bleibt weg. Ein Ergebnis mit Modell bleibt dabei erhalten; „Hintergrund entfernen“ oben rechnet mit dem Modell und nimmt die Auswahl mit.'}" />
             <TextBlock Classes="hint" TextWrapping="Wrap" Margin="0,4,0,0" FontWeight="SemiBold" Name="WandInfoText"
                        IsVisible="{Binding WandInfo, Converter={x:Static ObjectConverters.IsNotNull}}"
                        Text="{Binding WandInfo}" />

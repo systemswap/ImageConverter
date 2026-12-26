@@ -157,3 +157,7 @@ Richtung über laufende Summen – die Zeit hängt nicht von der Breite ab. Stre
 Fotogenaue Kante (0.12.46 beta, gleiches Bild): `MagicWand.Matte` rechnet nur an den Pixeln der Grenze (7 × 7-Feld) und läuft
 bei jeder Anzeige mit; die Zeiten bleiben im Rahmen der Streuung: Klick und Regler 0,17–0,26 s, erster Klick 0,49 s, Auswahl
 entfernen ohne Modell 1,5 s, mit 100 px weichem Rand 1,7 s.
+
+Nacheinander entfernen (0.12.47 beta, 6000 × 4000, Prüfprogramm „zauberstab-folge“): Alle Auswahlen werden jedes Mal neu
+gerechnet, die Kante aber nur einmal für die ganze Fläche; der Hauptteil bleibt das Zusammensetzen in voller Auflösung. Erste
+Auswahl 1,3–1,5 s, zweite 1,4 s, dritte 0,8 s, dritte mit weichem Rand 60 px neben harten 0,7–1,0 s.

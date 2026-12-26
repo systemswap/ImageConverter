@@ -332,7 +332,7 @@ public static class BackgroundRemover
     /// soft edge such as hair, and a stroke at 40 % should keep 40 % of the photo. null = none.</param>
     /// <param name="soft">A selection with a soft edge set by the user (magic wand, <see cref="MagicWand.Feather"/>), per pixel
     /// of the mask; where its edge runs (values between 0 and 1), <paramref name="alpha"/> is taken as it is with the colours of
-    /// the photo, instead of being refined at the edges of the photo. null = none.</param>
+    /// the photo, instead of being refined at the edges of the photo (partly: <see cref="SoftMark"/>). null = none.</param>
     /// <returns>A new image (with alpha channel when transparent); full bit depth, profiles kept.</returns>
     /// <remarks>
     /// The refinement fits the mask to the colours of the photo; across a colour edge it would turn a soft edge of the chosen
@@ -825,7 +825,18 @@ public static class BackgroundRemover
     /// How much a pixel lies in a soft edge set by the user (<see cref="Compose"/>): 1 inside it, 0 outside, rising over the
     /// first and last 5 % of the edge so that refined and unrefined parts meet without a seam.
     /// </summary>
-    private static float SoftWeight(float value) => Math.Clamp(Math.Min(value, 1 - value) / 0.05f, 0, 1);
+    private static float SoftWeight(float value) => Math.Clamp(Math.Min(value, 1 - value) / SoftRamp, 0, 1);
+
+    private const float SoftRamp = 0.05f;
+
+    /// <summary>
+    /// The value to pass as <c>soft</c> to <see cref="Compose"/> for a pixel whose edge is only partly a soft edge set by
+    /// the user (several selections with different edges, <see cref="MagicWand.Merge"/>).
+    /// </summary>
+    /// <param name="edge">Share of background at the pixel, 0 … 1.</param>
+    /// <param name="share">How much of the edge there is the user's soft edge, 0 … 1; the rest is refined at the photo.</param>
+    /// <returns>A value in the first 5 % of the edge, where <see cref="Compose"/> takes the alpha as set in proportion to it.</returns>
+    public static float SoftMark(float edge, double share) => SoftRamp * SoftWeight(edge) * (float)Math.Clamp(share, 0, 1);
 
     /// <summary>Position on a grid with its four neighbours and weights (bilinear, clamped to the edge).</summary>
     private readonly struct Bilinear

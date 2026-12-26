@@ -94,6 +94,46 @@ public class ProjectStepsTests
         var b = Assert.IsType<BackgroundStepSpec>(read[1].Spec);
         Assert.Equal(wand[..1], b.Wand);
         Assert.Equal(0, b.WandFeather);
+        Assert.Null(b.WandBefore);
+    }
+
+    [Fact]
+    public void EarlierMagicWandSelections_SurviveSavingAndReading_WithTheirSoftEdges()
+    {
+        WandStep Click(double x) => new(WandOp.New, x, 20, 30, true, 1);
+        var step = new SavedStep(ImageStepKind.Background, "Hintergrund entfernt", "Zauberstab", null,
+            new BackgroundStepSpec(BackgroundViewModel.WandOnlyId, new SourceRect(0, 0, 640, 480), [], BackgroundMode.Transparent, 0.5, [Click(3)], 7,
+                [new WandPass([Click(1), WandStep.Inverted], 0), new WandPass([], 5), new WandPass([Click(2)], 40)]));
+
+        var read = Assert.IsType<BackgroundStepSpec>(MainViewModel.FromProject(RoundTrip([step]).Images[0].Steps![0]).Spec);
+
+        Assert.Equal(2, read.WandBefore!.Count);                       // the one without clicks selects nothing
+        Assert.Equal([Click(1), WandStep.Inverted], read.WandBefore[0].Steps);
+        Assert.Equal([Click(2)], read.WandBefore[1].Steps);
+        Assert.Equal([0, 40, 7], read.WandPasses.Select(p => p.Feather));   // oldest first, the last selection at the end
+
+        var damaged = new ProjectStep { Kind = ImageStepKind.Background, Model = "wand-only", Region = [0, 0, 10, 10],
+            WandBefore = [new ProjectWandPass { Steps = [new ProjectWandStep { X = double.NaN }] }] };
+        Assert.Throws<ProjectFileException>(() => MainViewModel.FromProject(damaged));
+    }
+
+    [Fact]
+    public void LiveSteps_NewAttemptReplacesTheOneBefore_HoweverManyThereWere()
+    {
+        object photo = "photo", first = "first", second = "second", third = "third", ai = "ai", retouched = "retouched";
+
+        // Selections removed one after the other: each computed from the photo, each its own undo step (No. 138)
+        Assert.Equal([0], StepChain.Live([(photo, photo, 0)]));
+        Assert.Equal([1], StepChain.Live([(photo, photo, 0), (first, photo, 0)]));
+        Assert.Equal([2], StepChain.Live([(photo, photo, 0), (first, photo, 0), (second, photo, 0)]));
+        Assert.Equal([3], StepChain.Live([(photo, photo, 0), (first, photo, 0), (second, photo, 0), (third, photo, 0)]));
+
+        // Background, AI on it, background anew (without the AI), AI, background anew
+        Assert.Equal([4], StepChain.Live([(photo, photo, 0), (first, first, 0), (ai, photo, 1), (second, second, 0), (third, photo, 1)]));
+
+        // A removal before the background stays; steps one on top of the other all stay
+        Assert.Equal([0, 3], StepChain.Live([(photo, photo, 0), (retouched, retouched, 0), (first, retouched, 0), (second, retouched, 0)]));
+        Assert.Equal([0, 1, 2], StepChain.Live([(photo, null, 0), (retouched, null, 0), (ai, ai, 0)]));
     }
 
     [Fact]

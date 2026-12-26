@@ -250,6 +250,18 @@ internal sealed class ProjectStep
 
     /// <summary>Gets the width of the soft edge of the magic-wand selection in pixels of the image (0 = hard edge).</summary>
     public double WandFeather { get; init; }
+
+    /// <summary>Gets the magic-wand selections removed earlier in the same background step, oldest first; null for none.</summary>
+    public List<ProjectWandPass>? WandBefore { get; init; }
+}
+
+/// <summary>A magic-wand selection removed earlier in a background step (see <see cref="WandPass"/>).</summary>
+internal sealed class ProjectWandPass
+{
+    public List<ProjectWandStep>? Steps { get; init; }
+
+    /// <summary>Gets the width of its soft edge in pixels of the image (0 = hard edge).</summary>
+    public double Feather { get; init; }
 }
 
 /// <summary>A magic-wand step: a click with its settings, or "invert" (see <see cref="WandStep"/>).</summary>

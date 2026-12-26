@@ -133,8 +133,8 @@ Hintergrund speichern (rechts, hier auf Schachbrett).
 - **Hintergrund:** Motiv automatisch freistellen, mit Pinsel nacharbeiten (rot = weg, grün = bleibt), Hintergrund durchsichtig oder
   unscharf wie beim Porträt mit offener Blende. Drei Modelle für Menschen, Produkte und feine Haare.
 - **Zauberstab:** Flächen ähnlicher Farbe per Klick auswählen, weitere hinzufügen oder abziehen, mit Toleranz, „nur
-  zusammenhängend“ und weichem Rand in Pixeln; entfernt wird erst auf Knopfdruck – zusammen mit dem Modell oder ganz ohne, etwa
-  für Produktfotos vor Weiß.
+  zusammenhängend“ und weichem Rand in Pixeln; entfernt wird erst auf Knopfdruck, auch Stück für Stück nacheinander – zusammen
+  mit dem Modell oder ganz ohne, etwa für Produktfotos vor Weiß.
 
 ## Vergrößern und Gesichter retten
 

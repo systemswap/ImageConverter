@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using ImageConverter.Core.Ai;
@@ -45,10 +46,30 @@ internal sealed record RetouchStepSpec(string ModelId, IReadOnlyList<BrushStroke
 /// null or empty for none.</param>
 /// <param name="WandFeather">Width of the soft edge of the wand selection in pixels of the image; 0 = an edge as sharp as the
 /// photo (<see cref="ImageConverter.Core.Imaging.MagicWand.Matte"/>); narrower than one pixel of the working grid counts as one.</param>
+/// <param name="WandBefore">Selections removed earlier in this step, oldest first, each with its own soft edge; they stay
+/// background next to <see cref="Wand"/>. null or empty for none.</param>
 /// <remarks><see cref="ModelId"/> is <see cref="ImageConverter.Ai.BackgroundViewModel.WandOnlyId"/> when no model ran and
 /// only the wand said what is background.</remarks>
 internal sealed record BackgroundStepSpec(string ModelId, SourceRect Region, IReadOnlyList<BrushStroke> Strokes,
-    BackgroundMode Mode, double Blur, IReadOnlyList<WandStep>? Wand = null, double WandFeather = 0) : StepSpec;
+    BackgroundMode Mode, double Blur, IReadOnlyList<WandStep>? Wand = null, double WandFeather = 0,
+    IReadOnlyList<WandPass>? WandBefore = null) : StepSpec
+{
+    /// <summary>All selections the step turns into background, oldest first: <see cref="WandBefore"/>, then <see cref="Wand"/>.</summary>
+    public IReadOnlyList<WandPass> WandPasses
+    {
+        get
+        {
+            var passes = new List<WandPass>(WandBefore ?? []);
+            if (Wand is { Count: > 0 } wand) passes.Add(new WandPass(wand, WandFeather));
+            return passes;
+        }
+    }
+}
+
+/// <summary>One magic-wand selection of a background step: its clicks and the soft edge it was removed with.</summary>
+/// <param name="Steps">Clicks and "invert", oldest first, click positions in pixels of the pixel image.</param>
+/// <param name="Feather">Width of the soft edge in pixels of the image (as <see cref="BackgroundStepSpec.WandFeather"/>).</param>
+internal sealed record WandPass(IReadOnlyList<WandStep> Steps, double Feather);
 
 /// <summary>"Apply selection" on the pixel image: the image steps switched off at that time were taken out.</summary>
 /// <param name="Skip">Kinds of step taken out (AI, removal, background).</param>
@@ -66,6 +87,35 @@ internal sealed record SavedStep(ImageStepKind Kind, string Label, string? Detai
 /// <summary>Turns the image steps of an image into a chain that can be computed again from the original.</summary>
 internal static class StepChain
 {
+    /// <summary>
+    /// The steps that are still part of the image. A step computed from an earlier image (a new attempt, also after later
+    /// steps) replaces everything computed from that image on, including the attempt before it.
+    /// </summary>
+    /// <param name="steps">All image steps, oldest first: the image before the step in the history, the image it was computed
+    /// from (null: the one before it) and the number of steps before it that it no longer contains.</param>
+    /// <returns>Indexes of the steps the image still contains, oldest first.</returns>
+    /// <remarks>
+    /// Counting only the steps after it left the attempt before it in, and repeating the chain then put AI on AI (No. 102).
+    /// The attempt before is found by the image it was computed <i>from</i>: from the third attempt on, the image before it
+    /// in the history is the result of the first one, and a comparison with that image alone left the second attempt in – a
+    /// project file then computed the background twice (No. 138).
+    /// </remarks>
+    public static List<int> Live(IReadOnlyList<(object? Image, object? Base, int Discards)> steps)
+    {
+        var live = new List<int>();
+        for (var i = 0; i < steps.Count; i++)
+        {
+            var (image, start, discards) = steps[i];
+            var from = start is not null && !ReferenceEquals(start, image)
+                ? live.FindLastIndex(k => ReferenceEquals(steps[k].Image, start) || ReferenceEquals(steps[k].Base, start))
+                : -1;
+            if (from < 0) from = live.Count - Math.Min(discards, live.Count);
+            live.RemoveRange(from, live.Count - from);
+            live.Add(i);
+        }
+        return live;
+    }
+
     /// <summary>
     /// The steps that, computed one after another from the original, give the current pixel image: "Apply selection" is
     /// resolved (the kinds it took out are dropped since the previous one, the last AI may stay without "Skin &amp;

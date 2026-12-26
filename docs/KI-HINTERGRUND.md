@@ -1,6 +1,6 @@
 # Hintergrund entfernen
 
-Stand 26.12.2026 (0.12.46 beta). Eigene Rubrik „Hintergrund“ in der Leiste links. Das Modell stellt das Motiv frei, der
+Stand 26.12.2026 (0.12.47 beta). Eigene Rubrik „Hintergrund“ in der Leiste links. Das Modell stellt das Motiv frei, der
 Zauberstab wählt Flächen ähnlicher Farbe als Hintergrund aus (mit oder ohne Modell); der Hintergrund wird **transparent** oder
 **unscharf** (Porträt-Effekt, Regler „Stärke“). Ein Bildschritt im Pixelbild wie
 „Entfernt“: Zeile „Hintergrund entfernt“ / „Hintergrund unscharf“ in „Bearbeitungen“, Rückgängig mit Strg+Z, vor
@@ -96,7 +96,29 @@ das Ausgewählte zum Hintergrund. So lässt sich die Auswahl in Ruhe aus mehrere
     näheren), damit der Regler zeigt, was gerechnet wird; vorher bewirkten 1–2 px auf großen Bildern gar nichts.
 - **Vorschau:** die Auswahl blau getönt (45 %, mit weichem Rand auslaufend), die Kante gestrichelt hell/dunkel, darunter
   „Ausgewählt: … % des sichtbaren Bildes“. Nach dem Entfernen ausgeblendet, bis ein Klick oder eine Einstellung sie ändert.
-- **„Auswahl entfernen“** rechnet wie „Hintergrund entfernen“ vom Bild vor dem letzten Hintergrund-Schritt neu und ersetzt ihn.
+- **Nacheinander entfernen:** Was entfernt ist, bleibt weg. Nach „Auswahl entfernen“ beginnt ein Klick mit „Neu“ eine weitere
+  Auswahl; das nächste „Auswahl entfernen“ nimmt sie zu den bisherigen dazu – erst den Hintergrund, dann das Innere eines „O“,
+  dann den Schatten. Der Schritt merkt sich alle Auswahlen, jede mit ihrem weichen Rand (`BackgroundStepSpec.WandPasses`).
+  - **Gerechnet** wird trotzdem jedes Mal alles vom Bild davor: Auf dem Ergebnis weiterzurechnen hieße, Kanten an Pixeln zu
+    suchen, die schon durchsichtig sind und eine Füllfarbe tragen, und jede Kante mehrfach zu verrechnen. So ist „nacheinander
+    entfernt“ pixelgleich mit „mit Umschalt auf einmal ausgewählt“ (gleicher weicher Rand vorausgesetzt).
+  - **Rückgängig:** Jede dazugekommene Auswahl ist ein eigener Schritt, Strg+Z holt nur sie zurück und zeigt sie wieder als
+    Auswahl. In „Bearbeitungen“ steht weiter ein Hintergrund-Schritt. Jeder Schritt hält dafür ein Bild im Speicher (24 MP rund
+    200 MB), wie beim Entfernen von Objekten.
+  - **Nachbessern:** Regler, „Letzter Klick“, „Umkehren“, Umschalt- und Alt-Klick ändern noch die zuletzt entfernte Auswahl;
+    erneutes Entfernen ersetzt dann nur diese (`KeptSelections`). „Auswahl aufheben“ holt nichts zurück.
+  - **Fugen:** Zwischen zwei Flächen verschiedener Farbe (Weiß und Schatten daneben) liegen Mischpixel, die zu keinem Klick
+    gehören. Sie blieben als bis 12 % deckende Linie stehen. `MagicWand.CloseSeams` schließt sie: ausgewählte Pixel auf beiden
+    Seiten (Zeile, Spalte oder Diagonale, bis 3 Rasterpixel) und die Farbe auf der Strecke zwischen beiden (Abstand höchstens
+    0,02 + 15 % ihrer Länge, sRGB). Ein dunkler Strich zwischen zwei hellen Flächen liegt nicht darauf und bleibt. Gilt auch für
+    mehrere Klicks in einer Auswahl.
+  - **Verschiedene weiche Ränder** (`MagicWand.Merge`): Die ganze entfernte Fläche wird mit jeder Breite weichgezeichnet und je
+    Pixel danach gemischt, wie viele ausgewählte Pixel jeder Breite ringsum liegen. Jede Auswahl für sich weichgezeichnet liefe
+    auch zur schon entfernten Fläche hin aus – ein Schatten bliebe dort als halb sichtbarer Streifen stehen. Pixel im Inneren
+    zählen 50-fach: Ein Klick wählt oft auch eine dünne Linie Mischpixel am Rand eines anderen Motivs mit, die dessen scharfe
+    Kante nicht weich machen soll.
+- **„Auswahl entfernen“** rechnet wie „Hintergrund entfernen“ vom Bild vor dem letzten Hintergrund-Schritt neu; das vorige
+  Ergebnis bleibt währenddessen zu sehen (nur wenn das Modell neu erkennt, erscheint so lange das Bild davor).
   Hatte dieser Schritt ein Modell (und ist es noch installiert), bleibt es: die gemerkte Maske des Modells plus die Auswahl,
   ohne neue Erkennung (Sekunden statt der Rechenzeit des Modells); sonst „Ohne Modell“. Die Auswahl in der Modellliste zählt
   dafür nicht. „Hintergrund entfernen“ oben rechnet mit dem gewählten Modell und nimmt eine vorhandene Auswahl mit.
@@ -116,14 +138,17 @@ das Ausgewählte zum Hintergrund. So lässt sich die Auswahl in Ruhe aus mehrere
   sichtbaren Bereichs wählt nichts. `WandSelector` rechnet auf dem vorigen Ergebnis weiter, ein neuer Klick oder ein bewegter
   Regler kostet nur diesen einen Schritt.
 - **Projektdatei:** die Schritte (`wand`: Art, Stelle, Toleranz, zusammenhängend, Aufnahme) und `wandFeather` (weicher Rand in
-  Pixeln, 0 wenn nicht angegeben; `wandSmooth` aus 0.12.43 wird überlesen) im Hintergrund-Schritt; ohne Modell steht
-  `wand-only` als Modell. Beim Laden wird die Auswahl aus den Klicks neu gerechnet (pixelgleich mit derselben Version; seit
-  0.12.46 mit der fotogenauen Kante, ältere Projekte sehen an der Kante also schärfer aus).
+  Pixeln, 0 wenn nicht angegeben; `wandSmooth` aus 0.12.43 wird überlesen) im Hintergrund-Schritt, dazu `wandBefore` mit den
+  vorher entfernten Auswahlen (je `steps` und `feather`; ältere Versionen überlesen das Feld und entfernen nur die letzte); ohne
+  Modell steht `wand-only` als Modell. Beim Laden wird die Auswahl aus den Klicks neu gerechnet (pixelgleich mit derselben Version; seit
+  0.12.46 mit der fotogenauen Kante, seit 0.12.47 mit geschlossenen Fugen zwischen mehreren Klicks – ältere Projekte sehen dort
+  also etwas sauberer aus).
 - Tempo (Desktop, 32 Threads, 24 MP mit Rauschen): erster Klick 0,7 s (Bereich verkleinern, Oklab), jeder weitere Klick und jede
   Reglerbewegung 0,2–0,3 s, weicher Rand 0,2 s; Entfernen ohne Modell 1,4–1,8 s, mit 100 px weichem Rand etwa 0,4 s mehr.
 - Code: `MagicWand`, `WandSelector`, `WandStep` (`Core/Imaging/MagicWand.cs`); `BackgroundRemover.Plain`, `WithoutSelection`,
   `ToWorkGrid`; `BackgroundViewModel.Wand.cs`; `CropView.WandActive`, `Overlay`. Tests: `MagicWandTests`,
-  `ProjectStepsTests.MagicWand_SurvivesSavingAndReading_WithAndWithoutModel`; Prüfprogramm im unsichtbaren Fenster (Klicks mit
+  `ProjectStepsTests.MagicWand_SurvivesSavingAndReading_WithAndWithoutModel`,
+  `…EarlierMagicWandSelections_SurviveSavingAndReading_WithTheirSoftEdges`; Prüfprogramm im unsichtbaren Fenster (Klicks mit
   Umschalt/Alt, Regler, Umkehren, Spiegeln, Anwenden ohne/mit Modell, Export, Projektdatei).
 
 ## Modelle

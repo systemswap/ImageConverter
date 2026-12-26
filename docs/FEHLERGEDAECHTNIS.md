@@ -3361,3 +3361,43 @@ Test oder Nachweis.
   (alte Auswahl: Schleier 0,08 statt ≤ 0,01), `…HardEdge_BetweenTwoColours_HasNoVeil_TheGuideNoForeignColours` (Lanczos:
   Führung jenseits von Grün), `…Matte_GivesAntiAliasedPixels_TheirShareOfBackground`, `…Matte_KeepsNoiseFaint_ButRealDetailsSubject`;
   Prüfprogramm „zauberstab“ (Export bei 0 px: 899 → 0,008, 900 → 0,988; Regler rastet von 1 auf 2 px).
+
+## 138. Zauberstab: „Auswahl entfernen“ holte das vorher Entfernte zurück
+
+- **Entdeckt:** 26.12.2026 in 0.12.46-beta, vom Benutzer gemeldet („muss mit dem Bild weitergearbeitet werden, wo die Sachen
+  entfernt wurden“). So seit dem Knopf „Auswahl entfernen“ (0.12.44-beta). **Behoben:** 0.12.47-beta.
+- **Was:** Erst den Hintergrund entfernt, dann mit einem neuen Klick eine zweite Fläche ausgewählt und entfernt: Die zweite war weg,
+  der Hintergrund wieder da. Während der Rechnung erschien kurz das Original. Beim Beheben kamen zwei weitere Fehler zutage:
+  Zwischen zwei Flächen verschiedener Farbe blieb eine dünne, halb sichtbare Linie (bis 12 % deckend, auch bei zwei Klicks mit
+  Umschalt in einer Auswahl), und eine Projektdatei mit drei Versuchen rechnete den Hintergrund nach dem Laden doppelt.
+- **Warum:** Der Hintergrund-Schritt wird vom Bild vor dem Schritt neu gerechnet und ersetzt den vorigen – richtig für „noch einmal
+  mit anderem Modell“, falsch für „und jetzt noch das“. Er kannte nur die aktuelle Auswahl, und die ersetzt ein Klick mit „Neu“.
+  Die Linie: Mischpixel an der Grenze liegen farblich zwischen beiden Flächen, außerhalb der Toleranz beider Klicks. Die
+  Projektdatei: `LiveSteps` erkannte einen ersetzten Versuch nur, wenn er vom Bild des direkt vorhergehenden Eintrags ausging; ab
+  dem dritten Versuch traf das nicht mehr zu (auch bei Hintergrund – KI – Hintergrund – KI – Hintergrund).
+- **Lösung:** Der Schritt merkt sich alle entfernten Auswahlen mit ihrem weichen Rand (`BackgroundStepSpec.WandBefore`, `WandPasses`).
+  Ein Klick mit „Neu“ nach dem Entfernen beginnt eine weitere, alles andere ändert die zuletzt entfernte (`KeptSelections`). Eine
+  weitere ist ein eigener Schritt für Strg+Z (`replaces: false`), eine geänderte ersetzt nur sich selbst. Gerechnet wird alles
+  gemeinsam vom Bild davor: Vereinigung der Auswahlen, Fugen schließen (`CloseSeams`), eine Kante (`Matte`), weiche Ränder je
+  Pixel gemischt (`Merge`). Nacheinander entfernt ist damit pixelgleich mit auf einmal ausgewählt. Das Bild davor wird nur noch
+  gezeigt, wenn das Modell wirklich neu erkennt. `StepChain.Live` vergleicht auch das Ausgangsbild der Versuche.
+- **Verworfen:** auf dem ausgeschnittenen Ergebnis weiterrechnen (Kanten aus halb durchsichtigen Pixeln mit Füllfarbe, das Modell
+  bekäme ein ausgeschnittenes Bild); je Auswahl eine eigene Kante und davon der größere Wert (Linie bis 14 % zwischen den Flächen)
+  oder die Summe (dieselbe Fläche zweimal entfernt fraß in das Motiv); jede Auswahl für sich weichzeichnen (halb sichtbarer
+  Streifen zur schon entfernten Fläche hin); weiche Ränder nach der nächsten ausgewählten Stelle zuordnen (eine mitgewählte Linie
+  Mischpixel machte die scharfe Kante eines anderen Motivs weich, 0,88 statt 0,98 – daher zählen innere Pixel 50-fach).
+- **Nicht tun:** in einem Schritt, der seinen Vorgänger ersetzt, nur die aktuelle Eingabe speichern; Masken mit weichen Kanten über
+  Größtwert oder Summe vereinigen; Ketten von Versuchen nur mit zwei Gliedern prüfen.
+- **Grenze:** Jede dazugekommene Auswahl hält für Strg+Z ein Bild im Speicher (24 MP rund 200 MB). Ältere Versionen lesen aus einer
+  neuen Projektdatei nur die zuletzt entfernte Auswahl.
+- **Wo im Code:** `BackgroundStepSpec`, `WandPass`, `StepChain.Live` (`StepSpecs.cs`); `BackgroundViewModel.KeptSelections`,
+  `WithWand`, `Edge`, `WandClick`, `Run`; `MagicWand.CloseSeams`, `Merge`; `BackgroundRemover.SoftMark`; `ProjectWandPass`.
+  **Test:** `MagicWandTests.NewSelection_KeepsWhatWasRemovedBefore_ChangingTheLastOneReplacesIt`,
+  `…RemovedOneAfterTheOther_EverythingStaysRemoved_TheBorderBetweenLeavesNoLine`,
+  `…RemovedOneAfterTheOther_IsTheSameAsSelectedAtOnce`, `…SameAreaRemovedAgain_DoesNotEatIntoTheSubject`,
+  `…EachSelection_KeepsItsOwnSoftEdge`, `…CloseSeams_FillsMixedPixelsBetweenTwoBackgrounds_NotStrokes`,
+  `…Merge_KeepsEachSoftEdgeWhereTheSubjectIs_AndLeavesNoStripBetweenTheAreas`,
+  `…Merge_StrayLineOfASoftSelection_DoesNotSoftenAnotherEdge`;
+  `ProjectStepsTests.EarlierMagicWandSelections_SurviveSavingAndReading_WithTheirSoftEdges`,
+  `…LiveSteps_NewAttemptReplacesTheOneBefore_HoweverManyThereWere` (alte Regel: `[1, 2]` statt `[2]`); Prüfprogramme
+  „zauberstab-folge“ und „folge-projekt“ (24 MP: drei Flächen nacheinander, Rückgängig, Projektdatei ohne abweichende Werte).

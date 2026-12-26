@@ -23,6 +23,13 @@ namespace ImageConverter.Ai;
 /// The clicks are kept in pixels of the pixel image, so they stay valid when the image is flipped, rotated or cropped.
 /// The selection is computed on the same reduced region as the model's mask (<see cref="BackgroundRemover.Guide"/>), so
 /// that the preview shows exactly what "Anwenden" removes.
+/// <para>
+/// What was removed stays removed: the background step keeps every selection removed in it
+/// (<see cref="BackgroundStepSpec.WandPasses"/>), and a new attempt computes all of them again from the image before the
+/// step, so that the edges are as clean as with one selection. A click with "Neu" after a removal begins another selection,
+/// which the next removal adds as its own undo step; changing the selection just removed (settings, last click, Shift or
+/// Alt) replaces it in the step (No. 138).
+/// </para>
 /// </remarks>
 public partial class BackgroundViewModel
 {
@@ -162,6 +169,34 @@ public partial class BackgroundViewModel
     /// <summary>The selection has been applied: hidden in the preview until it changes.</summary>
     [ObservableProperty] public partial bool WandApplied { get; set; }
 
+    /// <summary>
+    /// The background step whose last selection <see cref="WandSteps"/> is: changing it and removing again replaces that
+    /// selection. null when the clicks begin a new selection, which is removed in addition to the earlier ones.
+    /// </summary>
+    private BackgroundStepSpec? _wandAppliedIn;
+
+    /// <summary>The last background step the image still contains, since the last "Apply selection"; null for none.</summary>
+    private BackgroundStepSpec? LastBackgroundSpec => _main.LastStep(ImageStepKind.Background)?.Step.Spec as BackgroundStepSpec;
+
+    /// <summary>Whether the selection is part of the image as it is now (not after undoing the removal).</summary>
+    private bool WandShownApplied => WandApplied && _wandAppliedIn is { } applied && ReferenceEquals(LastBackgroundSpec, applied);
+
+    /// <summary>
+    /// The selections a new attempt keeps from the last background step: all of them while the clicks are a new selection,
+    /// all but the last while they change the selection removed last (No. 138).
+    /// </summary>
+    /// <param name="last">The last background step the image contains; null for none.</param>
+    /// <param name="appliedIn">The step whose last selection the current clicks change; null when they are a new selection.
+    /// Another step than <paramref name="last"/> (its removal was undone) counts as a new selection.</param>
+    /// <param name="clicks">Number of steps of the current selection.</param>
+    /// <returns>The selections to keep, oldest first, and whether the current one is added to them (a new undo step) rather
+    /// than replacing the one removed last.</returns>
+    internal static (IReadOnlyList<WandPass> Before, bool Adds) KeptSelections(BackgroundStepSpec? last, BackgroundStepSpec? appliedIn, int clicks)
+    {
+        if (last is null) return ([], clicks > 0);
+        return ReferenceEquals(last, appliedIn) ? (last.WandBefore ?? [], false) : (last.WandPasses, clicks > 0);
+    }
+
     partial void OnWandAppliedChanged(bool value)
     {
         if (value) RefreshWand();   // hide it; the other changes refresh themselves
@@ -181,6 +216,7 @@ public partial class BackgroundViewModel
         var (x, y) = _main.ShownToPixels(pick.X, pick.Y);
         var op = pick.Add ? WandOp.Add : pick.Subtract ? WandOp.Subtract : WandMode;
         var step = new WandStep(op, x, y, WandTolerance, WandContiguous, WandSample);
+        if (op == WandOp.New) _wandAppliedIn = null;   // a new selection: what was removed before stays removed
         WandSteps = op == WandOp.New ? [step] : [.. WandSteps, step];
         WandApplied = false;
         Status = null;
@@ -212,7 +248,7 @@ public partial class BackgroundViewModel
         RefreshWand();
     }
 
-    /// <summary>Removes the whole selection; the next "Anwenden" is without the wand again.</summary>
+    /// <summary>Removes the whole selection; what was removed with it before stays removed.</summary>
     [RelayCommand(CanExecute = nameof(CanEditWand))]
     private void ClearWand()
     {
@@ -237,9 +273,9 @@ public partial class BackgroundViewModel
     private bool CanRemoveSelection => HasWand && !IsRunning && _main.HasImage && !_main.IsEditing;
 
     /// <summary>
-    /// Turns what is selected into background (transparent or blurred, as chosen in the tab). A result of the model stays:
-    /// the last background step with a model is computed again with its remembered mask and the selection – no new
-    /// detection; without such a step only the selection counts.
+    /// Turns what is selected into background (transparent or blurred, as chosen in the tab), in addition to what was removed
+    /// before. A result of the model stays: the last background step with a model is computed again with its remembered mask
+    /// and the selections – no new detection; without such a step only the selections count.
     /// </summary>
     [RelayCommand(CanExecute = nameof(CanRemoveSelection))]
     private Task RemoveSelection() => Run(ModelToKeep());
@@ -255,28 +291,37 @@ public partial class BackgroundViewModel
     {
         WandSteps = [];
         WandApplied = false;
+        _wandAppliedIn = null;
         _wand = null;   // its grid belongs to the image
         RefreshWand();
     }
 
-    /// <summary>Takes the selection of the wand steps out of a mask (as background); the mask itself if there are none.</summary>
+    /// <summary>
+    /// Takes the selections of a background step out of a mask (as background), each with its own edge
+    /// (<see cref="MagicWand.Merge"/>); the mask itself if there are none.
+    /// </summary>
     /// <param name="mask">Mask of the model or <see cref="BackgroundRemover.Plain"/>.</param>
-    /// <param name="steps">Wand steps in pixels of the pixel image.</param>
-    /// <param name="feather">Width of the soft edge in pixels of the image (<see cref="WandFeather"/>).</param>
-    /// <param name="selector">The selector of the preview if it was computed on the same image and region; null = compute.</param>
-    /// <returns>The mask, and the softened selection for <see cref="BackgroundRemover.Compose"/> (null with a hard edge).</returns>
-    private static (BackgroundMask Mask, float[]? Soft) WithWand(BackgroundMask mask, IReadOnlyList<WandStep> steps, double feather, WandSelector? selector)
+    /// <param name="passes">The selections, oldest first (<see cref="BackgroundStepSpec.WandPasses"/>), click positions in
+    /// pixels of the pixel image.</param>
+    /// <param name="selector">The selector of the preview if it was computed on the same image and region; null = compute. It
+    /// gives the last selection (the one shown); the earlier ones are computed without it, so that its cache stays.</param>
+    /// <returns>The mask, and the soft edges for <see cref="BackgroundRemover.Compose"/> (null if every selection has a hard edge).</returns>
+    internal static (BackgroundMask Mask, float[]? Soft) WithWand(BackgroundMask mask, IReadOnlyList<WandPass> passes, WandSelector? selector)
     {
-        if (steps.Count == 0) return (mask, null);
-        var (image, selection) = selector is { Image: var img } && img.Width == mask.Width && img.Height == mask.Height
-            ? (img, selector.Select(steps))
-            : SelectOn(new WandImage(mask.Guide, mask.Width, mask.Height), mask.Region, steps);
-        var (edge, soft) = Edge(selection, image, mask.Region, steps, feather);
+        if (passes.Count == 0) return (mask, null);
+        var region = mask.Region;
+        var shown = selector is { Image: var img } && img.Width == mask.Width && img.Height == mask.Height ? selector : null;
+        var image = shown?.Image ?? new WandImage(mask.Guide, mask.Width, mask.Height);
+        float[] Selected(int p) => p == passes.Count - 1 && shown is not null
+            ? shown.Select(passes[p].Steps)
+            : MagicWand.Select(image, passes[p].Steps, (x, y) => BackgroundRemover.ToWorkGrid(region, x, y));
+
+        var (edge, soft) = passes.Count == 1
+            ? Edge(Selected(0), image, region, passes[0].Steps, passes[0].Feather)
+            : MagicWand.Merge(passes.Select((pass, p) => (Selected(p), pass.Feather * BackgroundRemover.WorkScale(region))).ToList(), image,
+                passes.Max(pass => MagicWand.Tolerance(pass.Steps)));
         return (BackgroundRemover.WithoutSelection(mask, edge), soft);
     }
-
-    private static (WandImage Image, float[] Selection) SelectOn(WandImage image, SourceRect region, IReadOnlyList<WandStep> steps) =>
-        (image, MagicWand.Select(image, steps, (x, y) => BackgroundRemover.ToWorkGrid(region, x, y)));
 
     /// <summary>
     /// The edge of the selection as it is applied: following the colours of the photo (<see cref="MagicWand.Matte"/>) and,
@@ -286,6 +331,8 @@ public partial class BackgroundViewModel
     /// takes as set (null without one: the edge is refined at the photo).</returns>
     private static (float[] Edge, float[]? Soft) Edge(float[] selection, WandImage image, SourceRect region, IReadOnlyList<WandStep> steps, double feather)
     {
+        // Several clicks: areas of different colour side by side, as with selections removed one after the other
+        if (steps.Count(s => s.Op != WandOp.Invert) > 1) selection = MagicWand.CloseSeams(selection, image);
         var matte = MagicWand.Matte(selection, image, MagicWand.Tolerance(steps));
         if (!(feather > 0)) return (matte, null);
         var soft = MagicWand.Feather(matte, image.Width, image.Height, Math.Max(1, feather * BackgroundRemover.WorkScale(region)));
@@ -323,7 +370,9 @@ public partial class BackgroundViewModel
                 if (WandInputNow() is not { } input)
                 {
                     WandOverlay = null;
-                    WandInfo = HasWand && WandApplied ? Tr.T("Auswahl angewendet. Ein neuer Klick oder eine geänderte Einstellung zeigt sie wieder.") : null;
+                    WandInfo = HasWand && WandShownApplied
+                        ? Tr.T("Auswahl angewendet. Ein neuer Klick wählt weiter aus, das bisher Ausgewählte bleibt Hintergrund; eine geänderte Einstellung zeigt die Auswahl wieder zum Nachbessern.")
+                        : null;
                     OnPropertyChanged(nameof(WandFeatherLabel));   // the image, and with it the narrowest soft edge, may have changed
                     return;
                 }
@@ -350,7 +399,7 @@ public partial class BackgroundViewModel
     /// <summary>The state to show the selection for; null when nothing is to be shown.</summary>
     private WandInput? WandInputNow()
     {
-        if (!IsTabActive || WandSteps.Count == 0 || WandApplied || _main.CurrentImage is not { } current) return null;
+        if (!IsTabActive || WandSteps.Count == 0 || WandShownApplied || _main.CurrentImage is not { } current) return null;
         // The image a run starts from (before the last background step), as in Apply
         var start = _main.LastBackground()?.Base ?? current;
         int pw, ph;

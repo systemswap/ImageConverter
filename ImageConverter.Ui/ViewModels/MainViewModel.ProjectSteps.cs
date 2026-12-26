@@ -285,13 +285,17 @@ public partial class MainViewModel
         {
             Kind = s.Kind, Model = b.ModelId, Label = s.Label, Detail = s.Detail, Strokes = b.Strokes.Select(ToProject).ToList(),
             Region = [b.Region.X, b.Region.Y, b.Region.Width, b.Region.Height], Mode = b.Mode, Blur = b.Blur,
-            Wand = b.Wand is { Count: > 0 } wand
-                ? wand.Select(w => new ProjectWandStep { Op = w.Op, X = w.X, Y = w.Y, Tolerance = w.Tolerance, Contiguous = w.Contiguous, Sample = w.Sample }).ToList()
-                : null,
+            Wand = b.Wand is { Count: > 0 } wand ? ToProject(wand) : null,
             WandFeather = b.WandFeather,
+            WandBefore = b.WandBefore is { Count: > 0 } before
+                ? before.Select(p => new ProjectWandPass { Steps = ToProject(p.Steps), Feather = p.Feather }).ToList()
+                : null,
         },
         _ => throw new ArgumentException(s.Spec.GetType().Name, nameof(s)),
     };
+
+    private static List<ProjectWandStep> ToProject(IReadOnlyList<WandStep> steps) =>
+        steps.Select(w => new ProjectWandStep { Op = w.Op, X = w.X, Y = w.Y, Tolerance = w.Tolerance, Contiguous = w.Contiguous, Sample = w.Sample }).ToList();
 
     private static ProjectStroke ToProject(BrushStroke s) => new()
     {
@@ -322,7 +326,7 @@ public partial class MainViewModel
     /// <summary>Largest number of strokes per step and points per stroke read from a project file.</summary>
     private const int MaxStrokes = 100_000, MaxStrokePoints = 1_000_000;
 
-    /// <summary>Largest number of magic-wand steps per background step read from a project file.</summary>
+    /// <summary>Largest number of magic-wand steps per selection, and of selections per background step, read from a project file.</summary>
     private const int MaxWandSteps = 10_000;
 
     /// <summary>Widest soft edge of a magic-wand selection read from a project file, in pixels.</summary>
@@ -353,12 +357,23 @@ public partial class MainViewModel
             case ImageStepKind.Background:
                 if (p.Region is not [var x, var y, var w, var h] || w <= 0 || h <= 0 || !Enum.IsDefined(p.Mode)) throw Damaged();
                 spec = new BackgroundStepSpec(p.Model, new SourceRect(x, y, w, h), Strokes(p.Strokes), p.Mode, Math.Clamp(V(p.Blur), 0, 1),
-                    Wand(p.Wand), Math.Clamp(V(p.WandFeather), 0, MaxWandFeather));
+                    Wand(p.Wand), Feather(p.WandFeather), Passes(p.WandBefore));
                 break;
             default:
                 throw Damaged();
         }
         return new SavedStep(p.Kind, string.IsNullOrWhiteSpace(p.Label) ? p.Kind.ToString() : p.Label, p.Detail, p.SkinDetail, spec);
+
+        static double Feather(double feather) => Math.Clamp(V(feather), 0, MaxWandFeather);
+
+        static List<WandPass>? Passes(List<ProjectWandPass>? passes)
+        {
+            if (passes is null or { Count: 0 }) return null;
+            if (passes.Count > MaxWandSteps) throw Damaged();
+            // A selection without clicks selects nothing and is left out
+            var kept = passes.Select(p => Wand(p.Steps) is { } steps ? new WandPass(steps, Feather(p.Feather)) : null).OfType<WandPass>().ToList();
+            return kept.Count > 0 ? kept : null;
+        }
 
         static List<WandStep>? Wand(List<ProjectWandStep>? steps)
         {

@@ -1,6 +1,8 @@
+using ImageConverter.Ai;
 using ImageConverter.Core.Ai;
 using ImageConverter.Core.Ai.Upscale;
 using ImageConverter.Core.Imaging;
+using ImageConverter.ViewModels;
 using ImageMagick;
 
 namespace ImageConverter.Tests;
@@ -400,6 +402,175 @@ public class MagicWandTests
         Assert.Equal((0, 0), BackgroundRemover.ToWorkGrid(region, 100, 50));
         Assert.Equal((1000, 500), BackgroundRemover.ToWorkGrid(region, 2100.5, 1050.5));
         Assert.Equal(-1, BackgroundRemover.ToWorkGrid(region, 99, 50).X);   // outside the region: outside the grid
+    }
+
+    /// <summary>A grey image of 40 rows whose colour only depends on the column.</summary>
+    private static WandImage Columns(params float[] greys) =>
+        new(Enumerable.Range(0, greys.Length * 40).SelectMany(i => Enumerable.Repeat(greys[i % greys.Length], 3)).ToArray(), greys.Length, 40);
+
+    [Fact]
+    public void CloseSeams_FillsMixedPixelsBetweenTwoBackgrounds_NotStrokes()
+    {
+        const float white = 0.95f, shadow = 0.65f;
+        // white | two mixed pixels | shadow | a dark stroke | shadow | a stroke | white
+        var image = Columns(white, white, white, 0.87f, 0.74f, shadow, shadow, 0.1f, shadow, shadow, 0.4f, white, white, white);
+        float[] picked = [1, 1, 1, 0, 0, 1, 1, 0, 1, 1, 0, 1, 1, 1];
+        var selection = Enumerable.Range(0, picked.Length * 40).Select(i => picked[i % picked.Length]).ToArray();
+        var before = (float[])selection.Clone();
+        var closed = MagicWand.CloseSeams(selection, image);
+        for (var y = 0; y < 40; y++)
+            Assert.Equal([1f, 1, 1, 1, 1, 1, 1, 0, 1, 1, 0, 1, 1, 1], closed[(y * picked.Length)..((y + 1) * picked.Length)]);
+        Assert.Equal(before, selection);                               // the input stays
+        Assert.Throws<ArgumentException>(() => MagicWand.CloseSeams([1f], image));
+    }
+
+    [Fact]
+    public void Merge_KeepsEachSoftEdgeWhereTheSubjectIs_AndLeavesNoStripBetweenTheAreas()
+    {
+        // x 0 … 19 white, removed with a hard edge; 20 … 39 shadow, removed with a soft edge of 10 px; 40 … 59 dark, stays
+        const int w = 60, h = 40;
+        var image = Columns(Enumerable.Range(0, w).Select(x => x < 20 ? 0.95f : x < 40 ? 0.65f : 0.1f).ToArray());
+        float[] Area(int from, int to) => Enumerable.Range(0, w * h).Select(i => i % w >= from && i % w <= to ? 1f : 0).ToArray();
+        float At(int x, float[] a) => a[20 * w + x];
+        var (white, shadow) = (Area(0, 19), Area(20, 39));
+        var (edge, soft) = MagicWand.Merge([(white, 0), (shadow, 10)], image, 20);
+
+        for (var x = 0; x < 34; x++) Assert.Equal(1f, At(x, edge), 5);   // also at the former border, 19 | 20
+        var alone = MagicWand.Feather(shadow, w, h, 10);
+        for (var x = 34; x < w; x++) Assert.Equal(At(x, alone), At(x, edge), 5);   // towards the subject: its own soft edge
+        Assert.InRange(At(39, soft!), 0.04f, 0.05f);                   // taken as set there
+        Assert.Equal(0f, At(10, soft!));
+
+        Assert.Null(MagicWand.Merge([(white, 0), (shadow, 0)], image, 20).Soft);   // only hard edges: refined at the photo
+        Assert.Throws<ArgumentException>(() => MagicWand.Merge([], image, 20));
+        Assert.Throws<ArgumentException>(() => MagicWand.Merge([(white, 0), ([1f], 0)], image, 20));
+    }
+
+    [Fact]
+    public void Merge_StrayLineOfASoftSelection_DoesNotSoftenAnotherEdge()
+    {
+        // The white (0 … 19) removed with a hard edge; the soft selection lies at the far right and has caught the mixed column 20
+        const int w = 80, h = 40;
+        var image = Columns(Enumerable.Range(0, w).Select(x => x < 20 ? 0.95f : x == 20 ? 0.6f : x < 60 ? 0.25f : 0.6f).ToArray());
+        float[] Picked(Func<int, bool> pick) => Enumerable.Range(0, w * h).Select(i => pick(i % w) ? 1f : 0).ToArray();
+        var (edge, _) = MagicWand.Merge([(Picked(x => x < 20), 0), (Picked(x => x is 20 or >= 60), 16)], image, 20);
+        float At(int x) => edge[20 * w + x];
+        Assert.InRange(At(20), 0.4f, 0.6f);                            // half white, half subject – not cut away
+        Assert.InRange(At(23), 0f, 0.02f);                             // and no soft edge into the subject
+        Assert.InRange(At(16), 0.98f, 1f);
+        Assert.InRange(At(59), 0.35f, 0.5f);                           // at the soft selection itself there is one
+    }
+
+    /// <summary>
+    /// White on the left (x &lt; 100), a grey shadow on the right with one mixed column between (x 100), a dark square in the
+    /// shadow (x 200 … 249) and one in the white (x 30 … 69) whose left column is 60 % white; rows 60 … 139.
+    /// </summary>
+    private static MagickImage WhiteAndShadow()
+    {
+        const int w = 300, h = 200;
+        var img = new MagickImage(MagickColors.Black, w, h) { Depth = 16 };
+        var data = new ushort[w * h * 3];
+        for (var y = 0; y < h; y++)
+        for (var x = 0; x < w; x++)
+        {
+            var square = y is >= 60 and < 140;
+            ushort v = x < 100 ? (ushort)60000 : x == 100 ? (ushort)45000 : (ushort)30000;
+            if (square && x is >= 200 and < 250 or >= 31 and < 70) v = 5000;
+            if (square && x == 30) v = 38000;                          // 0.6 × 60000 + 0.4 × 5000
+            var i = (y * w + x) * 3;
+            data[i] = data[i + 1] = data[i + 2] = v;
+        }
+        using (var pixels = img.GetPixelsUnsafe()) pixels.SetArea(0, 0, w, h, data);
+        return img;
+    }
+
+    /// <summary>Alpha of one row after removing the selections one after the other in one background step.</summary>
+    private static int[] RemovedRow(MagickImage img, IReadOnlyList<WandPass> passes, int row)
+    {
+        var region = new SourceRect(0, 0, 300, 200);
+        var (marked, soft) = BackgroundViewModel.WithWand(BackgroundRemover.Plain(img, region), passes, null);
+        using var result = BackgroundRemover.Compose(img, marked, BackgroundRemover.Edit(marked, [], null), BackgroundMode.Transparent, 0,
+            CancellationToken.None, soft: soft);
+        using var pixels = result.GetPixelsUnsafe();
+        var rgba = pixels.ToShortArray(0, row, 300, 1, "RGBA")!;
+        return Enumerable.Range(0, 300).Select(x => (int)rgba[x * 4 + 3]).ToArray();
+    }
+
+    private static WandPass Click(double x, double y, double tolerance, double feather = 0) =>
+        new([new WandStep(WandOp.New, x, y, tolerance, true, 1)], feather);
+
+    [Fact]
+    public void NewSelection_KeepsWhatWasRemovedBefore_ChangingTheLastOneReplacesIt()
+    {
+        var (a, b) = (Click(5, 5, 20), Click(150, 10, 30, 12));
+        BackgroundStepSpec Step(WandPass? last, params WandPass[] before) => new(BackgroundViewModel.WandOnlyId, new SourceRect(0, 0, 300, 200), [],
+            BackgroundMode.Transparent, 0, last?.Steps, last?.Feather ?? 0, before.Length > 0 ? before : null);
+        void Kept(IReadOnlyList<WandPass> expected, bool adds, BackgroundStepSpec? last, BackgroundStepSpec? appliedIn, int clicks)
+        {
+            var (before, isNew) = BackgroundViewModel.KeptSelections(last, appliedIn, clicks);
+            Assert.Equal(expected, before);
+            Assert.Equal(adds, isNew);
+        }
+
+        var first = Step(a);
+        var second = Step(b, a);
+        Assert.Equal([a, b], second.WandPasses);
+        Kept([], true, null, null, 1);                                 // nothing removed yet
+        Kept([a], true, first, null, 1);                               // a new click: the first selection stays removed (No. 138)
+        Kept([a, b], true, second, null, 1);
+        Kept([], false, first, first, 1);                              // the slider moved after removing: takes its place
+        Kept([a], false, second, second, 2);
+        Kept([a], true, first, second, 1);                             // the second removal was undone: it counts as new again
+        Kept([a, b], false, second, null, 0);                          // no clicks (selection cleared): everything stays removed
+        Kept([a], false, Step(null, a), null, 0);
+    }
+
+    [Fact]
+    public void RemovedOneAfterTheOther_EverythingStaysRemoved_TheBorderBetweenLeavesNoLine()
+    {
+        using var img = WhiteAndShadow();
+        var alpha = RemovedRow(img, [Click(5, 5, 20), Click(150, 10, 20)], 100);
+        Assert.InRange(alpha[10], 0, 64);                              // the white of the first selection stays removed
+        Assert.InRange(alpha[150], 0, 64);                             // the shadow of the second
+        Assert.InRange(alpha[100], 0, (int)(0.02 * 65535));            // the mixed column between them: no line (the larger share alone left 50 %)
+        Assert.InRange(alpha[50], 65535 - 64, 65535);                  // the squares stay
+        Assert.InRange(alpha[225], 65535 - 64, 65535);
+        var above = RemovedRow(img, [Click(5, 5, 20), Click(150, 10, 20)], 20);
+        Assert.All(above, a => Assert.InRange(a, 0, (int)(0.02 * 65535)));   // above the squares: everything gone
+    }
+
+    [Fact]
+    public void RemovedOneAfterTheOther_IsTheSameAsSelectedAtOnce()
+    {
+        using var img = WhiteAndShadow();
+        WandPass Both(double feather) => new([Click(5, 5, 20).Steps[0], Click(150, 10, 20).Steps[0] with { Op = WandOp.Add }], feather);
+        foreach (var feather in new[] { 0.0, 20 })
+            foreach (var row in new[] { 20, 60, 100, 139 })
+                Assert.Equal(RemovedRow(img, [Both(feather)], row), RemovedRow(img, [Click(5, 5, 20, feather), Click(150, 10, 20, feather)], row));
+    }
+
+    [Fact]
+    public void SameAreaRemovedAgain_DoesNotEatIntoTheSubject()
+    {
+        using var img = WhiteAndShadow();
+        var once = RemovedRow(img, [Click(5, 5, 20)], 100);
+        var twice = RemovedRow(img, [Click(5, 5, 20), Click(80, 150, 25)], 100);
+        Assert.InRange(once[30], 0.3 * 65535, 0.5 * 65535);            // the column that is 60 % white: 40 % visible
+        Assert.InRange(twice[30], once[30] - 0.01 * 65535, once[30] + 0.01 * 65535);   // adding both shares would remove it
+        Assert.Equal(once[..100], twice[..100]);
+    }
+
+    [Fact]
+    public void EachSelection_KeepsItsOwnSoftEdge()
+    {
+        using var img = WhiteAndShadow();
+        // The white with a hard edge, the shadow with 20 px: the square in the white keeps its sharp edge
+        var hard = RemovedRow(img, [Click(5, 5, 20)], 100);
+        var mixed = RemovedRow(img, [Click(5, 5, 20), Click(150, 10, 20, 20)], 100);
+        Assert.InRange(mixed[29], 0, 64);
+        Assert.InRange(mixed[30], hard[30] - 0.01 * 65535, hard[30] + 0.01 * 65535);
+        Assert.InRange(mixed[195], 0.12 * 65535, 0.2 * 65535);         // the square in the shadow fades out: 4.5 px before it 15 %
+        Assert.InRange(mixed[204], 0.8 * 65535, 0.88 * 65535);
     }
 
     [Fact]
