@@ -1,6 +1,6 @@
 # Hintergrund entfernen
 
-Stand 26.12.2026 (0.12.47 beta). Eigene Rubrik „Hintergrund“ in der Leiste links. Das Modell stellt das Motiv frei, der
+Stand 28.12.2026 (0.12.48 beta). Eigene Rubrik „Hintergrund“ in der Leiste links. Das Modell stellt das Motiv frei, der
 Zauberstab wählt Flächen ähnlicher Farbe als Hintergrund aus (mit oder ohne Modell); der Hintergrund wird **transparent** oder
 **unscharf** (Porträt-Effekt, Regler „Stärke“). Ein Bildschritt im Pixelbild wie
 „Entfernt“: Zeile „Hintergrund entfernt“ / „Hintergrund unscharf“ in „Bearbeitungen“, Rückgängig mit Strg+Z, vor
@@ -50,14 +50,16 @@ das Ausgewählte zum Hintergrund. So lässt sich die Auswahl in Ruhe aus mehrere
 
 - **Maus:** „Zauberstab“ in der Zeile „Maus“ oder einer der drei Modusknöpfe macht die Maus zum Zauberstab.
 - **Neu / Hinzufügen / Abziehen** (Symbolknöpfe): was ein Klick tut. Umschalt + Klick fügt immer hinzu, Alt + Klick zieht immer
-  ab (Strg + Ziehen bleibt das Verschieben der Ansicht). **Umkehren** tauscht Ausgewähltes und nicht Ausgewähltes – etwa erst das
-  Motiv anklicken, dann umkehren. **Letzter Klick** nimmt den letzten Schritt zurück, **Auswahl aufheben** alles.
+  ab (Strg + Ziehen bleibt das Verschieben der Ansicht).
+- **Unter der Auswahl**, sobald etwas ausgewählt ist: **Letzter Klick** nimmt den letzten Schritt zurück, **Auswahl aufheben**
+  alles, **Auswahl umkehren** tauscht Ausgewähltes und nicht Ausgewähltes – etwa erst das Motiv anklicken, dann umkehren.
 - **Toleranz** 0–100: Abstand im Oklab-Farbraum, quadratisch (Grenze = (Toleranz / 100)²): 14 ≈ 0,02, der kleinste sichtbare
   Unterschied; 30 (voreingestellt) ≈ 0,09; 100 = 1, Schwarz gegen Weiß, also alles. Quadratisch, damit sich kleine Toleranzen
   fein einstellen lassen. Oklab, weil er gleichmäßig wahrgenommen wird: Eine Toleranz wählt im Dunkeln etwa so viel aus wie im
   Hellen und bei Grau so viel wie bei kräftigen Farben – Abstände je RGB-Kanal nehmen in den Schatten viel mehr, als man sieht.
   **Der Regler ändert auch den letzten Klick**: Die Auswahl folgt ihm, statt dass man neu klicken muss (ebenso „Aufnahme“ und
-  „Nur zusammenhängende Fläche“). Nach „Letzter Klick“ springen die Einstellungen auf den Klick, der nun der letzte ist.
+  „Nur zusammenhängende Fläche“), auch wenn die Auswahl danach umgekehrt wurde.
+  Nach „Letzter Klick“ springen die Einstellungen auf den Klick, der nun der letzte ist.
 - **Aufnahme:** verglichen wird mit dem angeklickten Pixel oder dem Mittel aus 3 × 3 bzw. 5 × 5 Pixeln um ihn (bei Rauschen und
   feinen Mustern sicherer). Jeder Pixel wird mit dieser Farbe verglichen, nicht mit seinen Nachbarn – sonst kröche die Auswahl
   über langsame Verläufe ins ganze Bild. Der angeklickte Pixel gehört immer dazu.
@@ -105,7 +107,7 @@ das Ausgewählte zum Hintergrund. So lässt sich die Auswahl in Ruhe aus mehrere
   - **Rückgängig:** Jede dazugekommene Auswahl ist ein eigener Schritt, Strg+Z holt nur sie zurück und zeigt sie wieder als
     Auswahl. In „Bearbeitungen“ steht weiter ein Hintergrund-Schritt. Jeder Schritt hält dafür ein Bild im Speicher (24 MP rund
     200 MB), wie beim Entfernen von Objekten.
-  - **Nachbessern:** Regler, „Letzter Klick“, „Umkehren“, Umschalt- und Alt-Klick ändern noch die zuletzt entfernte Auswahl;
+  - **Nachbessern:** Regler, „Letzter Klick“, „Auswahl umkehren“, Umschalt- und Alt-Klick ändern noch die zuletzt entfernte Auswahl;
     erneutes Entfernen ersetzt dann nur diese (`KeptSelections`). „Auswahl aufheben“ holt nichts zurück.
   - **Fugen:** Zwischen zwei Flächen verschiedener Farbe (Weiß und Schatten daneben) liegen Mischpixel, die zu keinem Klick
     gehören. Sie blieben als bis 12 % deckende Linie stehen. `MagicWand.CloseSeams` schließt sie: ausgewählte Pixel auf beiden

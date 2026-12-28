@@ -1341,7 +1341,7 @@ public static class English
         ["Neue Auswahl: Ein Klick ersetzt die bisherige Auswahl."] = "New selection: a click replaces the selection so far.",
         ["Hinzufügen: Ein Klick fügt eine weitere Farbfläche zur Auswahl hinzu (auch mit Umschalt + Klick)."] = "Add: a click adds another colour area to the selection (also with Shift + click).",
         ["Abziehen: Ein Klick nimmt eine Farbfläche aus der Auswahl heraus (auch mit Alt + Klick)."] = "Subtract: a click takes a colour area out of the selection (also with Alt + click).",
-        ["Umkehren"] = "Invert",
+        ["Auswahl umkehren"] = "Invert selection",
         ["Ausgewähltes und nicht Ausgewähltes tauschen – zum Beispiel erst das Motiv anklicken und dann umkehren."] = "Swap selected and not selected – for example, click the subject first and then invert.",
         ["Toleranz"] = "Tolerance",
         ["Wie stark eine Farbe von der angeklickten abweichen darf: 0 nur genau dieselbe, 100 alles. Gilt auch für den letzten Klick – die Auswahl folgt dem Regler."] = "How much a colour may differ from the clicked one: 0 only exactly the same, 100 everything. Also applies to the last click – the selection follows the slider.",

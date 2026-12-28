@@ -739,7 +739,6 @@ public partial class BackgroundViewModel : ViewModelBase, IBrushTool
                 OnPropertyChanged(nameof(IsBrushing));
                 OnPropertyChanged(nameof(IsWanding));
                 ApplyCommand.NotifyCanExecuteChanged();
-                InvertWandCommand.NotifyCanExecuteChanged();
                 RemoveSelectionCommand.NotifyCanExecuteChanged();
                 break;
             case nameof(MainViewModel.IsEditing):

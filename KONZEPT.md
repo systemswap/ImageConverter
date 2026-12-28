@@ -585,8 +585,8 @@ Gesichtsmodell? Gewicht der PiSA-Regler (λpix/λsem kosten einen zweiten UNet-L
 - **Entferntes bleibt weg:** Ein neuer Klick wählt danach weiter aus, das nächste „Auswahl entfernen“ kommt dazu und ist einzeln
   rückgängig; jede Auswahl behält ihren weichen Rand, zwischen den Flächen bleibt keine Linie. Gerechnet wird alles gemeinsam vom
   Bild davor.
-- Symbolknöpfe **Neu / Hinzufügen / Abziehen**, dazu Umschalt + Klick (hinzu) und Alt + Klick (ab); „Umkehren“, „Letzter Klick“,
-  „Auswahl aufheben“.
+- Symbolknöpfe **Neu / Hinzufügen / Abziehen**, dazu Umschalt + Klick (hinzu) und Alt + Klick (ab); darunter „Letzter Klick“,
+  „Auswahl aufheben“, „Auswahl umkehren“.
 - **Toleranz** 0–100 als Abstand in Oklab (quadratisch, 30 voreingestellt), **Aufnahme** 1 Pixel / Mittel 3 × 3 / 5 × 5,
   **Nur zusammenhängende Fläche** (4 Nachbarn) oder das ganze sichtbare Bild. Toleranz, Aufnahme und „zusammenhängend“ ändern
   auch den letzten Klick – die Auswahl folgt dem Regler.

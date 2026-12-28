@@ -183,8 +183,6 @@
                             ToolTip.Tip="{l:T 'Abziehen: Ein Klick nimmt eine Farbfläche aus der Auswahl heraus (auch mit Alt + Klick).'}">
                         <PathIcon Width="17" Height="17" Data="F0 M1,1 H11 V7 H7 V11 H1 Z M7,7 H17 V17 H7 Z M8.5,8.5 V15.5 H15.5 V8.5 Z" />
                     </Button>
-                    <Button Margin="6,1,0,1" Content="{l:T 'Umkehren'}" Command="{Binding InvertWandCommand}"
-                            ToolTip.Tip="{l:T 'Ausgewähltes und nicht Ausgewähltes tauschen – zum Beispiel erst das Motiv anklicken und dann umkehren.'}" />
                 </WrapPanel>
             </Grid>
             <Grid Classes="row" ColumnDefinitions="76,*,Auto">
@@ -221,6 +219,10 @@
                         Content="{l:T 'Auswahl aufheben'}" Command="{Binding ClearWandCommand}"
                         ToolTip.Tip="{l:T 'Die ganze Auswahl verwerfen; das nächste Anwenden ist wieder ohne Zauberstab.'}" />
             </Grid>
+            <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="0,6,0,0"
+                    Name="InvertSelectionButton" IsVisible="{Binding HasWand}"
+                    Content="{l:T 'Auswahl umkehren'}" Command="{Binding InvertWandCommand}"
+                    ToolTip.Tip="{l:T 'Ausgewähltes und nicht Ausgewähltes tauschen – zum Beispiel erst das Motiv anklicken und dann umkehren.'}" />
             <Button Classes="primary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="0,6,0,0"
                     Name="RemoveSelectionButton" IsVisible="{Binding HasWand}"
                     Content="{Binding RemoveSelectionText}" Command="{Binding RemoveSelectionCommand}"

@@ -606,7 +606,7 @@ public static class MagicWand
 
 /// <summary>
 /// Computes the selection of a list of wand steps again and again on the same image, building on the previous result:
-/// a new click or a changed setting of the last one computes only that step.
+/// a new click or a changed setting of the last one (also when inverted after it) computes only that click.
 /// </summary>
 /// <param name="image">Colours of the image.</param>
 /// <param name="toGrid">Converts a click position to a pixel of <paramref name="image"/>.</param>
@@ -614,7 +614,7 @@ public static class MagicWand
 public sealed class WandSelector(WandImage image, Func<double, double, (int X, int Y)> toGrid)
 {
     private readonly Lock _lock = new();
-    private (WandStep[] Steps, float[] Selection)? _last, _beforeLast;
+    private (WandStep[] Steps, float[] Selection)? _last, _beforeClick;
 
     /// <summary>Gets the colours the selections are computed on.</summary>
     public WandImage Image => image;
@@ -628,20 +628,19 @@ public sealed class WandSelector(WandImage image, Func<double, double, (int X, i
         {
             var wanted = steps.ToArray();
             if (Matches(_last, wanted, wanted.Length)) return _last!.Value.Selection;
-            float[] start;
+            // The last click is what the settings change, even when the selection was inverted after it; the state before it
+            // is kept, so that changing it again computes only this one click
+            var click = Array.FindLastIndex(wanted, s => s.Op != WandOp.Invert);
+            float[] selection;
             int from;
-            if (wanted.Length > 0 && Matches(_last, wanted, wanted.Length - 1)) (start, from) = (_last!.Value.Selection, wanted.Length - 1);
-            else if (wanted.Length > 0 && Matches(_beforeLast, wanted, wanted.Length - 1)) (start, from) = (_beforeLast!.Value.Selection, wanted.Length - 1);
-            else
+            if (wanted.Length > 0 && Matches(_last, wanted, wanted.Length - 1)) (selection, from) = (_last!.Value.Selection, wanted.Length - 1);
+            else if (click >= 0 && Matches(_beforeClick, wanted, click)) (selection, from) = (_beforeClick!.Value.Selection, click);
+            else (selection, from) = (new float[image.Width * image.Height], 0);
+            for (var i = from; i < wanted.Length; i++)
             {
-                // From the beginning; keep the state before the last step, so that changing it again is quick
-                (start, from) = (new float[image.Width * image.Height], 0);
-                for (; from < wanted.Length - 1; from++) start = MagicWand.Apply(image, start, wanted[from], toGrid);
-                _beforeLast = (wanted[..from], start);
+                if (i == click) _beforeClick = (wanted[..i], selection);
+                selection = MagicWand.Apply(image, selection, wanted[i], toGrid);
             }
-            var selection = start;
-            for (var i = from; i < wanted.Length; i++) selection = MagicWand.Apply(image, selection, wanted[i], toGrid);
-            if (from == wanted.Length - 1 && !ReferenceEquals(start, _beforeLast?.Selection)) _beforeLast = (wanted[..from], start);
             _last = (wanted, selection);
             return selection;
         }

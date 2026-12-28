@@ -150,10 +150,28 @@ public partial class BackgroundViewModel
     /// <summary>The settings changed: the last click takes them (the selection follows the slider).</summary>
     private void RetuneLastClick()
     {
-        if (_syncingWand || WandSteps.Count == 0 || WandSteps[^1] is not { Op: not WandOp.Invert } last) return;
-        WandSteps = [.. WandSteps.Take(WandSteps.Count - 1), last with { Tolerance = WandTolerance, Contiguous = WandContiguous, Sample = WandSample }];
+        if (_syncingWand || Retuned(WandSteps, WandTolerance, WandContiguous, WandSample) is not { } steps) return;
+        WandSteps = steps;
         WandApplied = false;
         RefreshWand();
+    }
+
+    /// <summary>
+    /// The steps with new settings for the last click, also when the selection was inverted after it: looking only at the
+    /// last step left the sliders without effect after "Auswahl umkehren" (No. 139).
+    /// </summary>
+    /// <param name="steps">The steps of the selection, oldest first.</param>
+    /// <param name="tolerance">New tolerance of the last click.</param>
+    /// <param name="contiguous">Whether the last click selects only the connected area.</param>
+    /// <param name="sample">Edge length of the square whose mean colour the last click compares with.</param>
+    /// <returns>The new steps; null when there is no click to change.</returns>
+    internal static IReadOnlyList<WandStep>? Retuned(IReadOnlyList<WandStep> steps, double tolerance, bool contiguous, int sample)
+    {
+        var changed = steps.ToArray();
+        var click = Array.FindLastIndex(changed, s => s.Op != WandOp.Invert);
+        if (click < 0) return null;
+        changed[click] = changed[click] with { Tolerance = tolerance, Contiguous = contiguous, Sample = sample };
+        return changed;
     }
 
     // ------------------------------------------------------------ Selection
@@ -161,7 +179,7 @@ public partial class BackgroundViewModel
     /// <summary>The steps of the selection, oldest first; click positions in pixels of the pixel image.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasWand))]
-    [NotifyCanExecuteChangedFor(nameof(UndoWandCommand), nameof(ClearWandCommand), nameof(RemoveSelectionCommand))]
+    [NotifyCanExecuteChangedFor(nameof(UndoWandCommand), nameof(ClearWandCommand), nameof(InvertWandCommand), nameof(RemoveSelectionCommand))]
     public partial IReadOnlyList<WandStep> WandSteps { get; set; } = [];
 
     public bool HasWand => WandSteps.Count > 0;
@@ -256,10 +274,8 @@ public partial class BackgroundViewModel
         Status = null;
     }
 
-    private bool CanInvertWand => _main.HasImage && !IsRunning;
-
     /// <summary>Swaps selected and not selected: to click the subject instead of the background.</summary>
-    [RelayCommand(CanExecute = nameof(CanInvertWand))]
+    [RelayCommand(CanExecute = nameof(CanEditWand))]
     private void InvertWand()
     {
         WandSteps = [.. WandSteps, WandStep.Inverted];

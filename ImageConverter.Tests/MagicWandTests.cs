@@ -182,6 +182,17 @@ public class MagicWandTests
         AssertSame(steps);
         steps.Add(WandStep.Inverted);
         AssertSame(steps);
+        foreach (var tolerance in (double[])[5, 100, 20])                    // the slider after inverting (No. 139)
+        {
+            steps[^2] = steps[^2] with { Tolerance = tolerance };
+            AssertSame(steps);
+        }
+        steps.Add(WandStep.Inverted);
+        AssertSame(steps);
+        steps.Add(new(WandOp.Subtract, 2, 2, 20, true, 1));
+        AssertSame(steps);
+        steps.RemoveRange(steps.Count - 2, 2);
+        AssertSame(steps);
         steps.RemoveAt(steps.Count - 1);                                     // undo
         AssertSame(steps);
         steps.RemoveRange(1, steps.Count - 1);
@@ -189,6 +200,19 @@ public class MagicWandTests
         Assert.Equal(new float[W * H], selector.Select([]));
 
         void AssertSame(List<WandStep> s) => Assert.Equal(MagicWand.Select(Image, s, Same), selector.Select(s));
+    }
+
+    [Fact]
+    public void ChangedSettings_ReachTheLastClick_AlsoAfterInverting()
+    {
+        WandStep first = new(WandOp.New, 2, 2, 20, true, 1), last = new(WandOp.Add, 12, 12, 20, true, 1), changed = new(WandOp.Add, 12, 12, 55, false, 3);
+        IReadOnlyList<WandStep>? Retuned(params WandStep[] steps) => BackgroundViewModel.Retuned(steps, 55, false, 3);
+
+        Assert.Equal([first, changed], Retuned(first, last)!);
+        Assert.Equal([first, changed, WandStep.Inverted], Retuned(first, last, WandStep.Inverted)!);                    // No. 139
+        Assert.Equal([first, changed, WandStep.Inverted, WandStep.Inverted], Retuned(first, last, WandStep.Inverted, WandStep.Inverted)!);
+        Assert.Null(Retuned());
+        Assert.Null(Retuned(WandStep.Inverted));
     }
 
     [Fact]

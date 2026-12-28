@@ -3401,3 +3401,18 @@ Test oder Nachweis.
   `ProjectStepsTests.EarlierMagicWandSelections_SurviveSavingAndReading_WithTheirSoftEdges`,
   `…LiveSteps_NewAttemptReplacesTheOneBefore_HoweverManyThereWere` (alte Regel: `[1, 2]` statt `[2]`); Prüfprogramme
   „zauberstab-folge“ und „folge-projekt“ (24 MP: drei Flächen nacheinander, Rückgängig, Projektdatei ohne abweichende Werte).
+
+## 139. Zauberstab: Toleranz-Regler ohne Wirkung nach dem Umkehren
+
+- **Entdeckt:** 28.12.2026 in 0.12.47-beta, beim Umbau des Knopfs „Umkehren“ zu „Auswahl umkehren“ im Code gesehen. So seit dem
+  Zauberstab (0.12.43-beta). **Behoben:** 0.12.48-beta.
+- **Was:** Motiv angeklickt, umgekehrt, dann an der Toleranz gezogen: Die Auswahl blieb stehen, obwohl der Hinweis am Regler sagt,
+  dass sie ihm folgt. Ebenso „Aufnahme“ und „Nur zusammenhängende Fläche“.
+- **Warum:** `RetuneLastClick` sah nur den letzten Schritt an und tat nichts, wenn er „umkehren“ war.
+- **Lösung:** `Retuned` ändert den letzten *Klick* und lässt die Schritte danach stehen. `WandSelector` merkt sich dazu den Stand
+  vor dem letzten Klick statt vor dem letzten Schritt; sonst würden bei jeder Reglerbewegung alle Klicks neu gerechnet.
+  Verworfen: den Regler nach dem Umkehren sperren – gerade beim angeklickten Motiv muss man die Toleranz nachstellen können.
+- **Nicht tun:** den letzten Schritt mit dem letzten Klick gleichsetzen (auch „Letzter Klick“ stellt die Regler auf den letzten Klick).
+- **Wo im Code:** `BackgroundViewModel.Retuned`, `WandSelector.Select`. **Test:**
+  `MagicWandTests.ChangedSettings_ReachTheLastClick_AlsoAfterInverting`, `…Selector_GivesTheSameAsComputingFromScratch`; Prüfprogramm
+  „zauberstab“ (Toleranz 30 → 100 nach dem Umkehren, letzter Klick ein Abziehen: 20 → 100 % ausgewählt, zurück auf 30: 20 %).
