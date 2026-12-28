@@ -1,6 +1,6 @@
 # Hintergrund entfernen
 
-Stand 28.12.2026 (0.12.49 beta). Eigene Rubrik „Hintergrund“ in der Leiste links. Das Modell stellt das Motiv frei, der
+Stand 28.12.2026 (0.12.50 beta). Eigene Rubrik „Hintergrund“ in der Leiste links. Das Modell stellt das Motiv frei, der
 Zauberstab wählt Flächen ähnlicher Farbe als Hintergrund aus (mit oder ohne Modell); der Hintergrund wird **transparent** oder
 **unscharf** (Porträt-Effekt, Regler „Stärke“). Ein Bildschritt im Pixelbild wie
 „Entfernt“: Zeile „Hintergrund entfernt“ / „Hintergrund unscharf“ in „Bearbeitungen“, Rückgängig mit Strg+Z, vor
@@ -50,7 +50,8 @@ das Ausgewählte zum Hintergrund. So lässt sich die Auswahl in Ruhe aus mehrere
 
 - **Maus:** „Zauberstab“ in der Zeile „Maus“ oder einer der drei Modusknöpfe macht die Maus zum Zauberstab.
 - **Neu / Hinzufügen / Abziehen** (Symbolknöpfe): was ein Klick tut. Umschalt + Klick fügt immer hinzu, Alt + Klick zieht immer
-  ab (Strg + Ziehen bleibt das Verschieben der Ansicht).
+  ab. Hineingezoomt verschiebt Ziehen mit der **rechten Maustaste** das Bild (oder Strg + Ziehen), auch bei Rot und Grün; der
+  Farbkreis ist so lange ausgeblendet.
 - **Unter der Auswahl**, sobald etwas ausgewählt ist: **Letzter Klick** nimmt den zuletzt gemachten Schritt zurück (wo immer er in
   der Liste steht), **Auswahl aufheben**
   alles, **Auswahl umkehren** tauscht Ausgewähltes und nicht Ausgewähltes – etwa erst das Motiv anklicken, dann umkehren.

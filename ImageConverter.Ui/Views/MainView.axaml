@@ -1308,7 +1308,7 @@
                                 <StackPanel Spacing="4" MaxWidth="280">
                                     <TextBlock FontWeight="SemiBold" Text="{l:T 'Zoom'}" />
                                     <TextBlock TextWrapping="Wrap" Text="{l:T 'Strg + Mausrad über dem Bild zoomt um den Mauszeiger.'}" />
-                                    <TextBlock TextWrapping="Wrap" Text="{l:T 'Im Zoom verschieben: Strg + Ziehen; bei ausgeschaltetem Auswahlrahmen auch einfach Ziehen.'}" />
+                                    <TextBlock TextWrapping="Wrap" Text="{l:T 'Im Zoom verschieben: mit der rechten Maustaste ziehen, bei jedem Werkzeug (oder Strg + Ziehen); bei ausgeschaltetem Auswahlrahmen auch einfach Ziehen.'}" />
                                     <TextBlock TextWrapping="Wrap" Text="{l:T 'Klick hier oder Strg+0: einpassen · Strg+1: 100 %'}" />
                                     <TextBlock TextWrapping="Wrap" Text="{l:T 'Die Prozente beziehen sich auf das Ergebnis in der eingestellten Größe.'}" />
                                 </StackPanel>
@@ -1418,12 +1418,12 @@
                         </Button>
 
                         <!-- Auswahlwerkzeug: an (blau) = Ziehen zieht einen Ausschnitt auf, aus = Ziehen verschiebt
-                             das Bild. Strg + Ziehen verschiebt immer. Symbol nach Lucide square-dashed (ISC-Lizenz). -->
+                             das Bild. Rechte Maustaste oder Strg + Ziehen verschiebt immer. Symbol nach Lucide square-dashed (ISC-Lizenz). -->
                         <ToggleButton Classes="corner" HorizontalAlignment="Left" VerticalAlignment="Top"
                                       Margin="58,12,12,12"
                                       IsVisible="{Binding HasImage}"
                                       IsChecked="{Binding SelectionTool}"
-                                      ToolTip.Tip="{l:T 'Auswahlrahmen: an (blau) — mit der Maus einen Ausschnitt aufziehen, Enter schneidet zu, Esc hebt auf. Aus — Ziehen verschiebt das Bild. Strg + Ziehen verschiebt immer, Strg + Mausrad zoomt.'}">
+                                      ToolTip.Tip="{l:T 'Auswahlrahmen: an (blau) — mit der Maus einen Ausschnitt aufziehen, Enter schneidet zu, Esc hebt auf. Aus — Ziehen verschiebt das Bild. Ziehen mit der rechten Maustaste (oder Strg + Ziehen) verschiebt immer, Strg + Mausrad zoomt.'}">
                             <Path Data="M 5,3 A 2,2 0 0 0 3,5 M 9,3 L 10,3 M 14,3 L 15,3 M 19,3 A 2,2 0 0 1 21,5 M 21,9 L 21,10 M 21,14 L 21,15 M 21,19 A 2,2 0 0 1 19,21 M 14,21 L 15,21 M 9,21 L 10,21 M 5,21 A 2,2 0 0 1 3,19 M 3,14 L 3,15 M 3,9 L 3,10" />
                         </ToggleButton>
 

@@ -82,7 +82,7 @@
                     <Grid Classes="row" ColumnDefinitions="76,*,Auto">
                         <TextBlock Grid.Column="0" Classes="label" Text="{l:T 'Pinsel'}" />
                         <Slider Grid.Column="1" Minimum="6" Maximum="200" Value="{Binding BrushSize}"
-                                ToolTip.Tip="{l:T 'Größe des Pinsels auf dem Bildschirm. Zum genauen Malen mit Strg + Mausrad hineinzoomen — der Pinsel bleibt gleich groß.'}" />
+                                ToolTip.Tip="{l:T 'Größe des Pinsels auf dem Bildschirm. Zum genauen Malen mit Strg + Mausrad hineinzoomen — der Pinsel bleibt gleich groß; Ziehen mit der rechten Maustaste verschiebt dann das Bild.'}" />
                         <TextBlock Grid.Column="2" Classes="value" Text="{Binding BrushSizeLabel}" />
                     </Grid>
                     <Grid Classes="row" ColumnDefinitions="76,*,Auto">
@@ -244,7 +244,7 @@
                 <TextBlock Grid.Column="2" Classes="value" Text="{Binding WandFeatherLabel}" />
             </Grid>
             <TextBlock Classes="hint" TextWrapping="Wrap" Margin="0,4,0,0"
-                       Text="{l:T 'Klick auf eine Farbfläche wählt sie aus; Umschalt + Klick fügt hinzu, Alt + Klick zieht ab. Jede Farbe steht in der Liste und lässt sich dort einzeln nachregeln. Erst „Auswahl entfernen“ macht das Ausgewählte durchsichtig (bzw. unscharf); danach wählt ein neuer Klick weiter aus, das Entfernte bleibt weg. Ein Ergebnis mit Modell bleibt dabei erhalten; „Hintergrund entfernen“ oben rechnet mit dem Modell und nimmt die Auswahl mit.'}" />
+                       Text="{l:T 'Klick auf eine Farbfläche wählt sie aus; Umschalt + Klick fügt hinzu, Alt + Klick zieht ab. Jede Farbe steht in der Liste und lässt sich dort einzeln nachregeln. Erst „Auswahl entfernen“ macht das Ausgewählte durchsichtig (bzw. unscharf); danach wählt ein neuer Klick weiter aus, das Entfernte bleibt weg. Ein Ergebnis mit Modell bleibt dabei erhalten; „Hintergrund entfernen“ oben rechnet mit dem Modell und nimmt die Auswahl mit. Hineingezoomt (Strg + Mausrad) verschiebt Ziehen mit der rechten Maustaste das Bild.'}" />
             <TextBlock Classes="hint" TextWrapping="Wrap" Margin="0,4,0,0" FontWeight="SemiBold" Name="WandInfoText"
                        IsVisible="{Binding WandInfo, Converter={x:Static ObjectConverters.IsNotNull}}"
                        Text="{Binding WandInfo}" />

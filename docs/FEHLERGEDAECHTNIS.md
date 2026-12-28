@@ -3454,3 +3454,15 @@ Test oder Nachweis.
 - **Lösung:** eine Methode (`Separate()`); Methoden stehen nicht im Text.
 - **Nicht tun:** in einem `record` öffentliche Eigenschaften anlegen, die denselben Typ berechnen (statische sind ungefährlich).
 - **Wo im Code:** `WandTolerance.Separate`. **Test:** `MagicWandTests.Tolerance_AsText_DoesNotCallItself`.
+
+## 142. Test: „fehlgeschlagenes Druckbild wird neu gerechnet“ fiel unter Last durch
+
+- **Entdeckt:** 28.12.2026 in 0.12.49-beta, voller Testlauf bei stark ausgelastetem Rechner (Last 70 auf 32 Threads): einmal
+  `Assert.Throws` ohne Fehler, sonst immer grün. So seit dem Vorberechnen (0.12.41-beta). **Behoben:** 0.12.50-beta. Nur der Test
+  war betroffen.
+- **Warum:** Der Test rief erst `Request`, dann `Get` und erwartete von `Get` den Fehler. Kam `Get` erst dran, nachdem die
+  Berechnung schon gescheitert war (nach 5 ms), rechnete `PrintRenderCache` sie wie vorgesehen neu, und es gab keinen Fehler mehr.
+- **Lösung:** Die Berechnung wird angehalten, bis `Get` auf sie wartet (`FakeRender.Hold`). Mit 200 ms Verzögerung vor `Get`
+  fällt der alte Test immer durch, der neue nie.
+- **Nicht tun:** in Tests darauf bauen, dass der nächste Aufruf schneller ist als eine Hintergrundaufgabe.
+- **Test:** `PrintRenderCacheTests.Failed_IsComputedAgainWhenPrinting`.

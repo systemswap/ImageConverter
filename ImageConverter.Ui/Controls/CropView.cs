@@ -1013,26 +1013,21 @@ public sealed partial class CropView : Control
         var props = e.GetCurrentPoint(this).Properties;
         var p = e.GetPosition(this);
 
-        // Panning: Ctrl + left button; without the selection tool the left button alone
-        var panKey = e.KeyModifiers.HasFlag(KeyModifiers.Control);
-        if (props.IsLeftButtonPressed && panKey)   // also when fitted: the image can be pushed beyond the edge
+        // Curved page: right-clicking a line cycles its direction
+        if (LinesMode && props.IsRightButtonPressed && (HitWarpPoint(p)?.Line ?? HitWarpSegment(p)?.Line) is { } turned)
         {
-            Focus();
-            _mode = DragMode.Pan;
-            _pressScreen = p;
-            _panStartRect = _imageRect;
-            Cursor = CursorGrab;
-            e.Pointer.Capture(this);
+            ChangeWarpLine(turned, l => l.NextKind());
             e.Handled = true;
             return;
         }
 
-        // Curved page: right-clicking a line cycles its direction
-        if (LinesMode && props.IsRightButtonPressed)
+        // Panning: right button or Ctrl + left button, with every tool – magic wand, brush and eyedropper need the left button
+        // for themselves; without the selection tool the left button alone. Also when fitted: the image can be pushed beyond
+        // the edge.
+        if (props.IsRightButtonPressed || props.IsLeftButtonPressed && e.KeyModifiers.HasFlag(KeyModifiers.Control))
         {
-            if (HitWarpPoint(p) is { } hp) ChangeWarpLine(hp.Line, l => l.NextKind());
-            else if (HitWarpSegment(p) is { } hs) ChangeWarpLine(hs.Line, l => l.NextKind());
-            e.Handled = true;
+            Focus();
+            StartPan(e, p);
             return;
         }
 
@@ -1122,22 +1117,14 @@ public sealed partial class CropView : Control
                 return;
             }
 
-            _mode = DragMode.Pan;   // outside: pan
-            _panStartRect = _imageRect;
-            Cursor = CursorGrab;
-            e.Pointer.Capture(this);
-            e.Handled = true;
+            StartPan(e, p);   // outside: pan
             return;
         }
 
         // Selection tool off: dragging pans the image (also when fitted, beyond the edge)
         if (!SelectionEnabled)
         {
-            _mode = DragMode.Pan;
-            _panStartRect = _imageRect;
-            Cursor = CursorGrab;
-            e.Pointer.Capture(this);
-            e.Handled = true;
+            StartPan(e, p);
             return;
         }
 
@@ -1187,6 +1174,57 @@ public sealed partial class CropView : Control
         }
     }
 
+    /// <summary>The image follows the pointer until the button is released; the circles at the pointer are hidden meanwhile.</summary>
+    private void StartPan(PointerPressedEventArgs e, Point p)
+    {
+        _mode = DragMode.Pan;
+        _pressScreen = p;
+        _panStartRect = _imageRect;
+        _brushHover = null;
+        _pickHover = null;
+        HoverWand(null);
+        InvalidateVisual();
+        Cursor = CursorGrab;
+        e.Pointer.Capture(this);
+        e.Handled = true;
+    }
+
+    /// <summary>The pointer is over the preview without a button pressed: circle and cursor of the active tool.</summary>
+    private void Hover(Point p, KeyModifiers modifiers)
+    {
+        if ((BrushActive && !IsRotated || PickActive || WandActive && !IsRotated) && OnSplitLine(p))
+        {
+            // over the divider: drag instead of paint/sample, no brush circle
+            _brushHover = null;
+            _pickHover = null;
+            HoverWand(null);
+            Cursor = CursorWestEast;
+            InvalidateVisual();
+            return;
+        }
+        if (BrushActive && !IsRotated)
+        {
+            _brushHover = OnImage(p) ? p : null;
+            Cursor = _brushHover is null ? Cursor.Default : CursorCross;
+            InvalidateVisual();
+            return;
+        }
+        if (WandActive && !IsRotated)
+        {
+            HoverWand(OnImage(p) ? ToImage(p) : null);
+            Cursor = _wandHover is null ? Cursor.Default : CursorCross;
+            return;
+        }
+        if (PickActive)
+        {
+            _pickHover = OnImage(p) ? ToImage(p) : null;
+            Cursor = _pickHover is null ? Cursor.Default : CursorCross;
+            InvalidateVisual();
+            return;
+        }
+        UpdateHoverCursor(p, modifiers);
+    }
+
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
@@ -1195,37 +1233,7 @@ public sealed partial class CropView : Control
         switch (_mode)
         {
             case DragMode.None:
-                if ((BrushActive && !IsRotated || PickActive || WandActive && !IsRotated) && OnSplitLine(p))
-                {
-                    // over the divider: drag instead of paint/sample, no brush circle
-                    _brushHover = null;
-                    _pickHover = null;
-                    HoverWand(null);
-                    Cursor = CursorWestEast;
-                    InvalidateVisual();
-                    return;
-                }
-                if (BrushActive && !IsRotated)
-                {
-                    _brushHover = OnImage(p) ? p : null;
-                    Cursor = _brushHover is null ? Cursor.Default : CursorCross;
-                    InvalidateVisual();
-                    return;
-                }
-                if (WandActive && !IsRotated)
-                {
-                    HoverWand(OnImage(p) ? ToImage(p) : null);
-                    Cursor = _wandHover is null ? Cursor.Default : CursorCross;
-                    return;
-                }
-                if (PickActive)
-                {
-                    _pickHover = OnImage(p) ? ToImage(p) : null;
-                    Cursor = _pickHover is null ? Cursor.Default : CursorCross;
-                    InvalidateVisual();
-                    return;
-                }
-                UpdateHoverCursor(p, e.KeyModifiers);
+                Hover(p, e.KeyModifiers);
                 return;
 
             case DragMode.Create:
@@ -1345,7 +1353,7 @@ public sealed partial class CropView : Control
                 Selection = IsRotated ? _selectionBeforeCreate : null;   // while rotating, the frame belongs to the rotation and is kept
         }
 
-        if (_mode == DragMode.Pan && LinesMode) ReleaseWarpClick(e.GetPosition(this));
+        if (_mode == DragMode.Pan && LinesMode && e.InitialPressMouseButton == MouseButton.Left) ReleaseWarpClick(e.GetPosition(this));
 
         // Click on a point without dragging (not in drawing mode): continue drawing on that line
         if (_mode == DragMode.WarpPoint && !_warpMoved && !DrawLines && _warpSel.Line >= 0) BeginDrawingOn(_warpSel.Line);
@@ -1354,7 +1362,7 @@ public sealed partial class CropView : Control
         _mode = DragMode.None;
         InvalidateVisual();   // hide the magnifier, show the active corner
         e.Pointer.Capture(null);
-        UpdateHoverCursor(e.GetPosition(this), e.KeyModifiers);
+        Hover(e.GetPosition(this), e.KeyModifiers);
         if (wasEdit && GestureCompletedCommand is { } done && done.CanExecute(null))
             done.Execute(null);
         e.Handled = true;
@@ -1963,7 +1971,7 @@ public sealed partial class CropView : Control
         {
             // Viewing: pan; whether it was a click on a line is decided on release
             _lineClick = HitWarpSegment(p)?.Line ?? -1;
-            StartWarpPan(e, p);
+            StartPan(e, p);
             return;
         }
 
@@ -1979,7 +1987,7 @@ public sealed partial class CropView : Control
         }
         if (!OnImage(p))
         {
-            StartWarpPan(e, p);   // outside: pan
+            StartPan(e, p);   // outside: pan
             return;
         }
 
@@ -2007,15 +2015,6 @@ public sealed partial class CropView : Control
 
     // Line under the click while panning: released without movement = click on the line
     private int _lineClick = -1;
-
-    private void StartWarpPan(PointerPressedEventArgs e, Point p)
-    {
-        _mode = DragMode.Pan;
-        _pressScreen = p;
-        _panStartRect = _imageRect;
-        Cursor = CursorGrab;
-        e.Pointer.Capture(this);
-    }
 
     /// <summary>Released without panning: a click on a line (continue drawing there) or outside (clear the selection).</summary>
     private void ReleaseWarpClick(Point p)

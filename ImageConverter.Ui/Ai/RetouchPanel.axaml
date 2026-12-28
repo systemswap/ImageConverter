@@ -43,7 +43,7 @@
                 <Grid Classes="row" ColumnDefinitions="76,*,Auto">
                     <TextBlock Grid.Column="0" Classes="label" Text="{l:T 'Pinsel'}" />
                     <Slider Grid.Column="1" Minimum="6" Maximum="200" Value="{Binding BrushSize}"
-                            ToolTip.Tip="{l:T 'Größe des Pinsels auf dem Bildschirm. Zum genauen Malen mit Strg + Mausrad hineinzoomen — der Pinsel bleibt gleich groß.'}" />
+                            ToolTip.Tip="{l:T 'Größe des Pinsels auf dem Bildschirm. Zum genauen Malen mit Strg + Mausrad hineinzoomen — der Pinsel bleibt gleich groß; Ziehen mit der rechten Maustaste verschiebt dann das Bild.'}" />
                     <TextBlock Grid.Column="2" Classes="value" Text="{Binding BrushSizeLabel}" />
                 </Grid>
 

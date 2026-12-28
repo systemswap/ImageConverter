@@ -130,14 +130,17 @@ public class PrintRenderCacheTests
     [Fact]
     public async Task Failed_IsComputedAgainWhenPrinting()
     {
-        var fake = new FakeRender();
+        // held back until the first Get waits for it: an entry that has failed by then is computed again without an error
+        var fake = new FakeRender { Hold = true };
         var failOnce = true;
         fake.Fails = _ => { var f = failOnce; failOnce = false; return f; };
         var cache = new PrintRenderCache(fake.Render, 1);
         var p = At(1, 10, 80);
 
         cache.Request([p], false, 300);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => cache.Get(p, false, 300));
+        var first = cache.Get(p, false, 300);
+        fake.Release.SetResult();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => first);
         var bytes = await cache.Get(p, false, 300);
 
         Assert.Equal(1, bytes[0]);
