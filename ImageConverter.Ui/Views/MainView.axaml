@@ -1375,6 +1375,7 @@
                                     BrushCommand="{Binding ActiveBrush.AddStrokeCommand}"
                                     WandActive="{Binding Background.IsWanding}"
                                     WandCommand="{Binding Background.WandClickCommand}"
+                                    WandProbe="{Binding Background.WandProbe}"
                                     Overlay="{Binding Background.WandOverlay}"
                                     CropCommand="{Binding CropToSelectionCommand}"
                                     GestureCompletedCommand="{Binding CommitSettingsStepCommand}"

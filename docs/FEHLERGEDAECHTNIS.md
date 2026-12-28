@@ -3409,10 +3409,48 @@ Test oder Nachweis.
 - **Was:** Motiv angeklickt, umgekehrt, dann an der Toleranz gezogen: Die Auswahl blieb stehen, obwohl der Hinweis am Regler sagt,
   dass sie ihm folgt. Ebenso „Aufnahme“ und „Nur zusammenhängende Fläche“.
 - **Warum:** `RetuneLastClick` sah nur den letzten Schritt an und tat nichts, wenn er „umkehren“ war.
-- **Lösung:** `Retuned` ändert den letzten *Klick* und lässt die Schritte danach stehen. `WandSelector` merkt sich dazu den Stand
+- **Lösung:** Die Regler ändern den letzten *Klick* und lassen die Schritte danach stehen. `WandSelector` merkt sich dazu den Stand
   vor dem letzten Klick statt vor dem letzten Schritt; sonst würden bei jeder Reglerbewegung alle Klicks neu gerechnet.
+  Seit 0.12.49-beta gehören die Regler zur gewählten Farbe der Liste, und `WandSelector` merkt sich die Fläche jeder Farbe.
   Verworfen: den Regler nach dem Umkehren sperren – gerade beim angeklickten Motiv muss man die Toleranz nachstellen können.
 - **Nicht tun:** den letzten Schritt mit dem letzten Klick gleichsetzen (auch „Letzter Klick“ stellt die Regler auf den letzten Klick).
-- **Wo im Code:** `BackgroundViewModel.Retuned`, `WandSelector.Select`. **Test:**
-  `MagicWandTests.ChangedSettings_ReachTheLastClick_AlsoAfterInverting`, `…Selector_GivesTheSameAsComputingFromScratch`; Prüfprogramm
-  „zauberstab“ (Toleranz 30 → 100 nach dem Umkehren, letzter Klick ein Abziehen: 20 → 100 % ausgewählt, zurück auf 30: 20 %).
+- **Wo im Code:** `BackgroundViewModel.RetuneChosen`, `WandSelector.Select`. **Test:**
+  `MagicWandTests.ColourList_AddedFirstThenTakenAway_EachWithItsOwnSettings`, `…Selector_GivesTheSameAsComputingFromScratch`;
+  Prüfprogramm „zauberstab“ (Toleranzen nach dem Umkehren auf 100 und zurück: die Auswahl folgt).
+
+## 140. Zauberstab: Toleranz zu grob – ein paar Prozent mehr, und das ganze Blatt ist ausgewählt
+
+- **Entdeckt:** 28.12.2026 in 0.12.48-beta, vom Benutzer gemeldet (rote Schrift auf fotografierten Arbeitsblättern: „bei 6 % mehr“
+  kam das ganze Blatt mit). So seit dem Zauberstab (0.12.43-beta). **Behoben:** 0.12.49-beta.
+- **Was:** Mit kleiner Toleranz war nur ein Teil der Schrift ausgewählt, ein kleines Stück am Regler weiter schon das Papier.
+  Gemessen an sechs Fotos (je 24 Klicks auf kräftiges Rot, Median): Bevor 0,1 % des Papiers mitkam, waren auf vier davon nur
+  60–68 % der roten Schrift erreichbar, auf zwei 96–100 %.
+- **Warum:** Verglichen wurde ein Abstand für Farbton und Helligkeit zusammen (Oklab, drei Achsen). Rote Tinte auf Papier ist kaum
+  dunkler als das Papier; im Farbton sind beide nur 0,06–0,12 auseinander. Innerhalb der Schrift schwankt dagegen die Helligkeit
+  stark (dünne und dicke Striche, Schatten). Eine Grenze, die alle Striche fasst, ist dann weiter als der Weg zum Papier. Der
+  Regler selbst war fein genug – es gab keine richtige Stellung.
+- **Lösung:** zwei Toleranzen (`WandTolerance`), Farbton mit Sättigung (Ebene a, b) und Helligkeit (L), jede mit eigener Grenze.
+  Damit sind mit Helligkeit 60 auf fünf der sechs Fotos 90–100 % der Schrift erreichbar, auf dem schwierigsten 74 % statt 68 %, und
+  die Farbton-Toleranz lässt einen weiten Bereich, in dem nur die Schrift ausgewählt ist (auf einem Foto 20–36, auf einem anderen 20–44). Dazu eine Liste, in der jede Farbe ihre eigenen
+  Toleranzen hat, und der Farbkreis am Mauszeiger: An dünnen Strichen traf ein Klick leicht einen Mischpixel statt der Tinte.
+  Ältere Projektdateien haben nur einen Wert; er gilt dort wie früher für beides zusammen, das Ergebnis bleibt gleich.
+- **Verworfen:** den einen Regler feiner stufen (keine Stellung trennt beides); die Farbe im gemeinsamen Abstand stärker gewichten
+  (trennt ähnlich gut, aber niemand kann einstellen, wovon er mehr oder weniger braucht).
+- **Nicht tun:** Farbton und Helligkeit wieder zu einem Abstand verrechnen; beim Lesen alter Projekte aus dem einen Wert zwei machen.
+- **Grenze:** Sehr blasse Tinte liegt im Farbton so nah am Papier, dass auch getrennte Toleranzen nur einen Teil fassen (eines der
+  sechs Fotos); dort mehrere Farben mit kleiner Toleranz hinzufügen und das Papier abziehen.
+- **Wo im Code:** `WandTolerance`, `MagicWand.Area`, `Matte`; `BackgroundViewModel.WandList.cs`; `CropView.Swatch.cs`;
+  `ProjectWandStep.Lightness`. **Test:** `MagicWandTests.RedWriting_OnPaperInUnevenLight_CanBeSelectedWithoutThePaper` (mit der
+  gemeinsamen Toleranz gibt es keine Stellung, die besteht), `…Tolerances_AreQuadratic_FromNothingToEverything`,
+  `…JointTolerance_AsInOlderProjectFiles_ComparesTheDistanceOfBothTogether`, `…TakenAway_StaysAway_WhenAnotherColourIsWidened`,
+  `ProjectStepsTests` (Helligkeit gespeichert, ältere Datei ohne sie); Prüfprogramm „wand-liste“ (27 Zeilen, Farbkreis).
+
+## 141. Stapelüberlauf durch eine Eigenschaft, die den eigenen Datensatz liefert
+
+- **Entdeckt:** 28.12.2026 beim Bau der zwei Toleranzen (0.12.49-beta), vor der Veröffentlichung: Das Prüfprogramm gab einen Klick als
+  Text aus und brach mit „Stack overflow“ ab. **Behoben:** 0.12.49-beta.
+- **Warum:** `ToString` eines `record` schreibt alle öffentlichen Eigenschaften hin. `WandTolerance.Split` gab wieder eine
+  `WandTolerance` zurück, deren Text wieder `Split` enthielt – ohne Ende. Ein Stapelüberlauf beendet das Programm, `catch` hilft nicht.
+- **Lösung:** eine Methode (`Separate()`); Methoden stehen nicht im Text.
+- **Nicht tun:** in einem `record` öffentliche Eigenschaften anlegen, die denselben Typ berechnen (statische sind ungefährlich).
+- **Wo im Code:** `WandTolerance.Separate`. **Test:** `MagicWandTests.Tolerance_AsText_DoesNotCallItself`.

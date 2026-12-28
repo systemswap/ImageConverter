@@ -185,17 +185,54 @@
                     </Button>
                 </WrapPanel>
             </Grid>
+            <!-- Angeklickte Farben: die Regler darunter gehören zur gewählten -->
+            <ScrollViewer MaxHeight="330" Margin="0,2,0,4" IsVisible="{Binding HasWand}" Name="WandList"
+                          HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                <ItemsControl ItemsSource="{Binding WandRows}" Margin="0,0,12,0">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="ai:WandRow">
+                            <StackPanel>
+                            <TextBlock Classes="hint" FontWeight="SemiBold" Margin="0,4,0,0" Text="{Binding Heading}" IsVisible="{Binding StartsGroup}" />
+                            <Grid ColumnDefinitions="Auto,14,Auto,*,Auto" Margin="0,1">
+                                <RadioButton Grid.Column="0" GroupName="hgFarbe" VerticalAlignment="Center" MinWidth="0"
+                                             IsChecked="{Binding IsChosen, Mode=OneWay}" Command="{Binding ChooseCommand}" IsVisible="{Binding IsClick}"
+                                             IsCheckedChanged="OnWandRowChosen"
+                                             ToolTip.Tip="{l:T 'Diese Farbe nachregeln: Die Regler darunter gelten jetzt für sie.'}" />
+                                <TextBlock Grid.Column="1" Text="{Binding Sign}" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <Border Grid.Column="2" Width="30" Height="24" Margin="4,0,0,0" CornerRadius="4" VerticalAlignment="Center"
+                                        Background="{Binding Swatch}" BorderBrush="{DynamicResource BorderBrush2}" BorderThickness="1"
+                                        IsVisible="{Binding IsClick}" />
+                                <StackPanel Grid.Column="3" Margin="8,0,0,0" VerticalAlignment="Center">
+                                    <TextBlock FontSize="12" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Classes="hint" FontSize="11" Text="{Binding Detail}" TextTrimming="CharacterEllipsis"
+                                               IsVisible="{Binding IsClick}" />
+                                </StackPanel>
+                                <Button Grid.Column="4" Classes="subtle" Padding="8,2" VerticalAlignment="Center" Content="×"
+                                        Command="{Binding DeleteCommand}"
+                                        ToolTip.Tip="{l:T 'Aus der Auswahl herausnehmen.'}" />
+                            </Grid>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
             <Grid Classes="row" ColumnDefinitions="76,*,Auto">
-                <TextBlock Grid.Column="0" Classes="label" Text="{l:T 'Toleranz'}" />
-                <Slider Grid.Column="1" Minimum="0" Maximum="100" Value="{Binding WandTolerance}" Name="WandToleranceSlider"
-                        ToolTip.Tip="{l:T 'Wie stark eine Farbe von der angeklickten abweichen darf: 0 nur genau dieselbe, 100 alles. Gilt auch für den letzten Klick – die Auswahl folgt dem Regler.'}" />
-                <TextBlock Grid.Column="2" Classes="value" Text="{Binding WandToleranceLabel}" />
+                <TextBlock Grid.Column="0" Classes="label" Text="{l:T 'Toleranz Farbton'}" TextWrapping="Wrap" />
+                <Slider Grid.Column="1" Minimum="0" Maximum="100" Value="{Binding WandColour}" Name="WandColourSlider"
+                        ToolTip.Tip="{l:T 'Wie stark der Farbton (mit seiner Sättigung) vom angeklickten abweichen darf, egal wie hell: 0 nur genau dieser, 100 jeder. Kommt bei farbiger Schrift das Papier mit, diesen Regler verkleinern. Gilt für die gewählte Farbe in der Liste – die Auswahl folgt dem Regler.'}" />
+                <TextBlock Grid.Column="2" Classes="value" Text="{Binding WandColourLabel}" />
+            </Grid>
+            <Grid Classes="row" ColumnDefinitions="76,*,Auto">
+                <TextBlock Grid.Column="0" Classes="label" Text="{l:T 'Toleranz Helligkeit'}" TextWrapping="Wrap" />
+                <Slider Grid.Column="1" Minimum="0" Maximum="100" Value="{Binding WandLightness}" Name="WandLightnessSlider"
+                        ToolTip.Tip="{l:T 'Wie viel heller oder dunkler als die angeklickte Stelle es sein darf, egal in welcher Farbe: 0 nur genau gleich hell, 100 jede Helligkeit. Für dünne und dicke Striche oder Schatten vergrößern. Gilt für die gewählte Farbe in der Liste – die Auswahl folgt dem Regler.'}" />
+                <TextBlock Grid.Column="2" Classes="value" Text="{Binding WandLightnessLabel}" />
             </Grid>
             <Grid Classes="row" ColumnDefinitions="76,*">
                 <TextBlock Grid.Column="0" Classes="label" Text="{l:T 'Aufnahme'}" />
                 <ComboBox Classes="tr" Grid.Column="1" HorizontalAlignment="Stretch" Name="WandSampleBox"
                           ItemsSource="{Binding WandSamples}" SelectedItem="{Binding SelectedWandSample}"
-                          ToolTip.Tip="{l:T 'Mit welcher Farbe verglichen wird: mit dem angeklickten Pixel oder dem Mittel der Pixel um ihn herum – das Mittel ist bei Rauschen und feinen Mustern sicherer.'}" />
+                          ToolTip.Tip="{l:T 'Mit welcher Farbe verglichen wird: mit dem angeklickten Pixel oder dem Mittel der Pixel um ihn herum – das Mittel ist bei Rauschen und feinen Mustern sicherer. Der Kreis neben dem Mauszeiger zeigt diese Farbe.'}" />
             </Grid>
             <CheckBox Content="{l:T 'Nur zusammenhängende Fläche'}" IsChecked="{Binding WandContiguous}" Name="WandContiguousBox"
                       ToolTip.Tip="{l:T 'An: nur die Fläche, die mit dem Klick verbunden ist. Aus: jede Stelle ähnlicher Farbe im ganzen sichtbaren Bild.'}" />
@@ -207,7 +244,7 @@
                 <TextBlock Grid.Column="2" Classes="value" Text="{Binding WandFeatherLabel}" />
             </Grid>
             <TextBlock Classes="hint" TextWrapping="Wrap" Margin="0,4,0,0"
-                       Text="{l:T 'Klick auf eine Farbfläche wählt sie aus; Umschalt + Klick fügt hinzu, Alt + Klick zieht ab. Erst „Auswahl entfernen“ macht das Ausgewählte durchsichtig (bzw. unscharf); danach wählt ein neuer Klick weiter aus, das Entfernte bleibt weg. Ein Ergebnis mit Modell bleibt dabei erhalten; „Hintergrund entfernen“ oben rechnet mit dem Modell und nimmt die Auswahl mit.'}" />
+                       Text="{l:T 'Klick auf eine Farbfläche wählt sie aus; Umschalt + Klick fügt hinzu, Alt + Klick zieht ab. Jede Farbe steht in der Liste und lässt sich dort einzeln nachregeln. Erst „Auswahl entfernen“ macht das Ausgewählte durchsichtig (bzw. unscharf); danach wählt ein neuer Klick weiter aus, das Entfernte bleibt weg. Ein Ergebnis mit Modell bleibt dabei erhalten; „Hintergrund entfernen“ oben rechnet mit dem Modell und nimmt die Auswahl mit.'}" />
             <TextBlock Classes="hint" TextWrapping="Wrap" Margin="0,4,0,0" FontWeight="SemiBold" Name="WandInfoText"
                        IsVisible="{Binding WandInfo, Converter={x:Static ObjectConverters.IsNotNull}}"
                        Text="{Binding WandInfo}" />

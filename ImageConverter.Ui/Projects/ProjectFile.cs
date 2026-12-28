@@ -272,7 +272,12 @@ internal sealed class ProjectWandStep
     /// <summary>Gets the click position in pixels of the image (before geometry).</summary>
     public double X { get; init; }
     public double Y { get; init; }
-    public double Tolerance { get; init; } = MagicWand.DefaultTolerance;
+
+    /// <summary>Gets the tolerance of the colour, or without <see cref="Lightness"/> the one for colour and lightness together.</summary>
+    public double Tolerance { get; init; } = WandTolerance.Default.Colour;
+
+    /// <summary>Gets the tolerance of the lightness; null in files that have one tolerance for both (<see cref="WandTolerance"/>).</summary>
+    public double? Lightness { get; init; }
     public bool Contiguous { get; init; } = true;
     public int Sample { get; init; } = 1;
 }

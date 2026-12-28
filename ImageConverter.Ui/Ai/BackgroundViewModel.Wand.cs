@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
+using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -80,14 +82,23 @@ public partial class BackgroundViewModel
     }
 
     /// <summary>
-    /// Tolerance 0 … 100: how different a colour may be and still be selected (<see cref="MagicWand.Threshold"/>). Changing
-    /// it changes the last click as well, so the selection can be adjusted after clicking.
+    /// Tolerance of hue and saturation, 0 … 100 (<see cref="WandTolerance.ColourLimit"/>). Changing it changes the chosen
+    /// click as well (<see cref="WandRows"/>), so the selection can be adjusted after clicking; the same for <see cref="WandLightness"/>.
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(WandToleranceLabel))]
-    public partial double WandTolerance { get; set; } = MagicWand.DefaultTolerance;
+    [NotifyPropertyChangedFor(nameof(WandColourLabel))]
+    public partial double WandColour { get; set; } = WandTolerance.Default.Colour;
 
-    public string WandToleranceLabel => $"{WandTolerance:0}";
+    public string WandColourLabel => $"{WandColour:0}";
+
+    /// <summary>Tolerance of the lightness, 0 … 100 (<see cref="WandTolerance.LightnessLimit"/>).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(WandLightnessLabel))]
+    public partial double WandLightness { get; set; } = WandTolerance.Default.Lightness!.Value;
+
+    public string WandLightnessLabel => $"{WandLightness:0}";
+
+    private WandTolerance Tolerance => new(WandColour, WandLightness);
 
     /// <summary>Only the area connected to the click; off: every pixel of a similar colour in the shown area.</summary>
     [ObservableProperty] public partial bool WandContiguous { get; set; } = true;
@@ -115,11 +126,12 @@ public partial class BackgroundViewModel
 
     private int WandSample => WandSampleSizes[Math.Max(0, Array.IndexOf(WandSampleLabels, SelectedWandSample))];
 
-    private bool _syncingWand;   // the settings follow the last click after undo, not the other way round
+    private bool _syncingWand;   // the settings follow the chosen click, not the other way round
 
-    partial void OnWandToleranceChanged(double value) => RetuneLastClick();
-    partial void OnWandContiguousChanged(bool value) => RetuneLastClick();
-    partial void OnSelectedWandSampleChanged(string value) => RetuneLastClick();
+    partial void OnWandColourChanged(double value) => RetuneChosen();
+    partial void OnWandLightnessChanged(double value) => RetuneChosen();
+    partial void OnWandContiguousChanged(bool value) => RetuneChosen();
+    partial void OnSelectedWandSampleChanged(string value) => RetuneChosen();
 
     partial void OnWandFeatherChanged(double value)
     {
@@ -147,36 +159,9 @@ public partial class BackgroundViewModel
         return Math.Max(1, Math.Ceiling(1 / BackgroundRemover.WorkScale(ShownRegion(pw, ph)) - 1e-6));
     }
 
-    /// <summary>The settings changed: the last click takes them (the selection follows the slider).</summary>
-    private void RetuneLastClick()
-    {
-        if (_syncingWand || Retuned(WandSteps, WandTolerance, WandContiguous, WandSample) is not { } steps) return;
-        WandSteps = steps;
-        WandApplied = false;
-        RefreshWand();
-    }
-
-    /// <summary>
-    /// The steps with new settings for the last click, also when the selection was inverted after it: looking only at the
-    /// last step left the sliders without effect after "Auswahl umkehren" (No. 139).
-    /// </summary>
-    /// <param name="steps">The steps of the selection, oldest first.</param>
-    /// <param name="tolerance">New tolerance of the last click.</param>
-    /// <param name="contiguous">Whether the last click selects only the connected area.</param>
-    /// <param name="sample">Edge length of the square whose mean colour the last click compares with.</param>
-    /// <returns>The new steps; null when there is no click to change.</returns>
-    internal static IReadOnlyList<WandStep>? Retuned(IReadOnlyList<WandStep> steps, double tolerance, bool contiguous, int sample)
-    {
-        var changed = steps.ToArray();
-        var click = Array.FindLastIndex(changed, s => s.Op != WandOp.Invert);
-        if (click < 0) return null;
-        changed[click] = changed[click] with { Tolerance = tolerance, Contiguous = contiguous, Sample = sample };
-        return changed;
-    }
-
     // ------------------------------------------------------------ Selection
 
-    /// <summary>The steps of the selection, oldest first; click positions in pixels of the pixel image.</summary>
+    /// <summary>The steps of the selection in the order they are applied (<see cref="WandRows"/>); click positions in pixels of the pixel image.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasWand))]
     [NotifyCanExecuteChangedFor(nameof(UndoWandCommand), nameof(ClearWandCommand), nameof(InvertWandCommand), nameof(RemoveSelectionCommand))]
@@ -233,9 +218,9 @@ public partial class BackgroundViewModel
         if (!IsWanding) return;
         var (x, y) = _main.ShownToPixels(pick.X, pick.Y);
         var op = pick.Add ? WandOp.Add : pick.Subtract ? WandOp.Subtract : WandMode;
-        var step = new WandStep(op, x, y, WandTolerance, WandContiguous, WandSample);
+        var step = new WandStep(op, x, y, Tolerance, WandContiguous, WandSample);
         if (op == WandOp.New) _wandAppliedIn = null;   // a new selection: what was removed before stays removed
-        WandSteps = op == WandOp.New ? [step] : [.. WandSteps, step];
+        AddRow(step);
         WandApplied = false;
         Status = null;
         RefreshWand();
@@ -243,25 +228,11 @@ public partial class BackgroundViewModel
 
     private bool CanEditWand => HasWand && !IsRunning;
 
-    /// <summary>Takes back the last click (or "invert"); the settings jump to the click that is now last.</summary>
+    /// <summary>Takes back the last click (or "invert"); if it was the chosen one, the newest one left is chosen.</summary>
     [RelayCommand(CanExecute = nameof(CanEditWand))]
     private void UndoWand()
     {
-        WandSteps = WandSteps.Take(WandSteps.Count - 1).ToArray();
-        if (WandSteps.LastOrDefault(s => s.Op != WandOp.Invert) is { } last)
-        {
-            _syncingWand = true;
-            try
-            {
-                WandTolerance = last.Tolerance;
-                WandContiguous = last.Contiguous;
-                SelectedWandSample = WandSampleLabels[Math.Max(0, Array.IndexOf(WandSampleSizes, last.Sample))];
-            }
-            finally
-            {
-                _syncingWand = false;
-            }
-        }
+        if (NewestRow is { } newest) DropRow(newest);
         WandApplied = false;
         RefreshWand();
     }
@@ -278,7 +249,8 @@ public partial class BackgroundViewModel
     [RelayCommand(CanExecute = nameof(CanEditWand))]
     private void InvertWand()
     {
-        WandSteps = [.. WandSteps, WandStep.Inverted];
+        if (WandRows[^1].IsClick) AddRow(WandStep.Inverted);
+        else DropRow(WandRows[^1]);   // twice is the same as not at all
         WandApplied = false;
         RefreshWand();
     }
@@ -305,7 +277,8 @@ public partial class BackgroundViewModel
 
     private void ClearWandSteps()
     {
-        WandSteps = [];
+        WandRows.Clear();
+        TakeRows(null);
         WandApplied = false;
         _wandAppliedIn = null;
         _wand = null;   // its grid belongs to the image
@@ -335,7 +308,7 @@ public partial class BackgroundViewModel
         var (edge, soft) = passes.Count == 1
             ? Edge(Selected(0), image, region, passes[0].Steps, passes[0].Feather)
             : MagicWand.Merge(passes.Select((pass, p) => (Selected(p), pass.Feather * BackgroundRemover.WorkScale(region))).ToList(), image,
-                passes.Max(pass => MagicWand.Tolerance(pass.Steps)));
+                passes.Select(pass => MagicWand.Tolerance(pass.Steps)).Aggregate(WandTolerance.Larger));
         return (BackgroundRemover.WithoutSelection(mask, edge), soft);
     }
 
@@ -357,14 +330,69 @@ public partial class BackgroundViewModel
 
     // ------------------------------------------------------------ Preview
 
-    /// <summary>Colours of the shown region for the wand, per image and region (built on the first click).</summary>
-    private (MagickImage Image, SourceRect Region, WandSelector Selector)? _wand;
+    /// <summary>
+    /// Colours of the shown region for the wand, per image and region: computed when the pointer first moves over the image or
+    /// on the first click, whichever comes first.
+    /// </summary>
+    private (MagickImage Image, int Width, int Height, SourceRect Region, Task<WandSelector> Selector)? _wand;
+
+    /// <summary>The selector for an image and region: the cached one, or a new one being computed.</summary>
+    private Task<WandSelector> SelectorFor(MagickImage start, SourceRect region, int width, int height)
+    {
+        if (ReadySelector(start, region) is { } ready) return ready;
+        var computing = Task.Run(() =>
+        {
+            var (w, h) = BackgroundRemover.WorkSize(region);
+            return new WandSelector(new WandImage(BackgroundRemover.Guide(start, region), w, h), (x, y) => BackgroundRemover.ToWorkGrid(region, x, y));
+        });
+        _wand = (start, width, height, region, computing);
+        return computing;
+    }
+
+    /// <summary>The cached selector for an image and region, finished or still being computed; null if there is none.</summary>
+    private Task<WandSelector>? ReadySelector(MagickImage start, SourceRect region) =>
+        _wand is { } w && ReferenceEquals(w.Image, start) && w.Region == region && !w.Selector.IsFaulted ? w.Selector : null;
+
+    /// <summary>
+    /// Gives the preview the colour a click at a position would compare with; replaced when the colours are ready, so that the
+    /// swatch at the pointer appears without moving it.
+    /// </summary>
+    [ObservableProperty] public partial ColourProbe? WandProbe { get; set; }
+
+    private ColourProbe NewProbe() => new(WandColourAt);
+
+    /// <summary>
+    /// The colour a click compares with: of the image the selection is computed on – before a removed background and without
+    /// the adjustments of the preview – and averaged over the sample square. null while the colours are being computed.
+    /// </summary>
+    private Color? WandColourAt(double x, double y)
+    {
+        if (!IsWanding || StartNow(wait: false) is not var (start, region, pw, ph)) return null;
+        var selector = SelectorFor(start, region, pw, ph);
+        if (!selector.IsCompleted) ShowProbeWhenReady(selector);
+        if (!selector.IsCompletedSuccessfully) return null;
+        var (px, py) = _main.ShownToPixels(x, y);
+        var (gx, gy) = BackgroundRemover.ToWorkGrid(region, px, py);
+        return selector.Result.Image.ColourAt(gx, gy, WandSample) is var (r, g, b) ? Color.FromRgb(r, g, b) : null;
+    }
+
+    private Task<WandSelector>? _probeAwaits;
+
+    private async void ShowProbeWhenReady(Task<WandSelector> selector)
+    {
+        if (ReferenceEquals(_probeAwaits, selector)) return;
+        _probeAwaits = selector;
+        await selector.ContinueWith(_ => { }, TaskScheduler.Default);   // a failure is reported by the click that needs the colours
+        if (!ReferenceEquals(_probeAwaits, selector)) return;
+        _probeAwaits = null;
+        WandProbe = NewProbe();
+    }
 
     private bool _wandBusy, _wandAgain;
 
-    /// <summary>What the overlay is computed from, read on the UI thread.</summary>
-    private sealed record WandInput(MagickImage Start, SourceRect Region, WandStep[] Steps, double Feather, int PixelWidth, int PixelHeight,
-        AiPreviewSize Size, (GeometryRecipe Recipe, GeometryStages Stages) Geometry, WandSelector? Selector);
+    /// <summary>What the overlay is computed from, read on the UI thread; <c>Added</c>: the newest click if it adds a colour.</summary>
+    private sealed record WandInput(SourceRect Region, WandStep[] Steps, double Feather, int PixelWidth, int PixelHeight,
+        AiPreviewSize Size, (GeometryRecipe Recipe, GeometryStages Stages) Geometry, WandStep? Added, Task<WandSelector> Selector);
 
     /// <summary>
     /// Computes the selection and its overlay in the background; calls while one is running are merged into one more run
@@ -392,12 +420,14 @@ public partial class BackgroundViewModel
                     OnPropertyChanged(nameof(WandFeatherLabel));   // the image, and with it the narrowest soft edge, may have changed
                     return;
                 }
-                var (frame, share, selector) = await Task.Run(() => RenderWand(input));
+                var selector = await input.Selector;
+                ColourRows(selector);
+                var (frame, share, hidden) = await Task.Run(() => RenderWand(input, selector));
                 if (_wandAgain) continue;   // changed meanwhile: compute the newest state
-                _wand = (input.Start, input.Region, selector);
                 OnPropertyChanged(nameof(WandFeatherLabel));
                 WandOverlay = ImageConverter.Imaging.BitmapOps.FromBgra(frame.Bgra, frame.Width, frame.Height);
-                WandInfo = Tr.T("Ausgewählt: {0:0.#} % des sichtbaren Bildes.", share * 100);
+                WandInfo = Tr.T("Ausgewählt: {0:0.#} % des sichtbaren Bildes.", share * 100)
+                           + (hidden ? " " + Tr.T("Der letzte Klick liegt in einer abgezogenen Farbe – Abgezogenes geht vor.") : "");
                 return;
             }
         }
@@ -415,29 +445,47 @@ public partial class BackgroundViewModel
     /// <summary>The state to show the selection for; null when nothing is to be shown.</summary>
     private WandInput? WandInputNow()
     {
-        if (!IsTabActive || WandSteps.Count == 0 || WandShownApplied || _main.CurrentImage is not { } current) return null;
-        // The image a run starts from (before the last background step), as in Apply
-        var start = _main.LastBackground()?.Base ?? current;
-        int pw, ph;
-        lock (start) (pw, ph) = ((int)start.Width, (int)start.Height);
-        var region = ShownRegion(pw, ph);
+        if (!IsTabActive || WandSteps.Count == 0 || WandShownApplied || StartNow(wait: true) is not var (start, region, pw, ph)) return null;
         var preview = _main.PreviewSize();
         var size = AiPreviewSize.Fit(pw, ph, Math.Max(preview.Width, preview.Height));
-        var selector = _wand is { } w && ReferenceEquals(w.Image, start) && w.Region == region ? w.Selector : null;
-        return new WandInput(start, region, WandSteps.ToArray(), WandFeather, pw, ph, size, _main.ShownGeometry, selector);
+        return new WandInput(region, WandSteps.ToArray(), WandFeather, pw, ph, size, _main.ShownGeometry,
+            NewestRow is { IsClick: true, IsSubtracted: false } added ? added.Step : null, SelectorFor(start, region, pw, ph));
+    }
+
+    /// <summary>The image a run starts from (before the last background step), as in Apply, its shown region and its size.</summary>
+    /// <param name="wait">Wait while a computation holds the image; otherwise the answer is null then – a pointer move must
+    /// not stop the window for as long as the colours are being computed.</param>
+    /// <returns>null without an image.</returns>
+    private (MagickImage Start, SourceRect Region, int Width, int Height)? StartNow(bool wait)
+    {
+        if (_main.CurrentImage is not { } current) return null;
+        var start = _main.LastBackground()?.Base ?? current;
+        int pw, ph;
+        if (_wand is { } w && ReferenceEquals(w.Image, start)) (pw, ph) = (w.Width, w.Height);
+        else
+        {
+            var held = false;
+            try
+            {
+                if (wait) Monitor.Enter(start, ref held);
+                else Monitor.TryEnter(start, ref held);
+                if (!held) return null;
+                (pw, ph) = ((int)start.Width, (int)start.Height);
+            }
+            finally
+            {
+                if (held) Monitor.Exit(start);
+            }
+        }
+        return (start, ShownRegion(pw, ph), pw, ph);
     }
 
     /// <summary>Computes the selection and draws it over the whole pixel image at preview size, then with the geometry shown.</summary>
-    private static (AiPreviewFrame Frame, double Share, WandSelector Selector) RenderWand(WandInput input)
+    /// <returns>The overlay, the selected share of the shown region, and whether the newest colour was added at a place that a
+    /// subtracted one takes away – the click then seems to do nothing.</returns>
+    private static (AiPreviewFrame Frame, double Share, bool Hidden) RenderWand(WandInput input, WandSelector selector)
     {
         var region = input.Region;
-        var selector = input.Selector;
-        if (selector is null)
-        {
-            var (w, h) = BackgroundRemover.WorkSize(region);
-            selector = new WandSelector(new WandImage(BackgroundRemover.Guide(input.Start, region), w, h),
-                (x, y) => BackgroundRemover.ToWorkGrid(region, x, y));
-        }
         int gw = selector.Image.Width, gh = selector.Image.Height;
         var (selection, _) = Edge(selector.Select(input.Steps), selector.Image, region, input.Steps, input.Feather);   // shown as it will be applied
         var share = selection.Length == 0 ? 0 : selection.Average(v => (double)v);
@@ -491,6 +539,6 @@ public partial class BackgroundViewModel
             }
         });
         var frame = MainViewModel.ShowWithGeometry(new AiPreviewFrame(bgra, fw, fh), 0, false, input.Geometry.Recipe, input.Geometry.Stages);
-        return (frame, share, selector);
+        return (frame, share, input.Added is { } added && !selector.IsSelected(input.Steps, added.X, added.Y));
     }
 }

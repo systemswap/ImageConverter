@@ -576,7 +576,7 @@ Gesichtsmodell? Gewicht der PiSA-Regler (λpix/λsem kosten einen zweiten UNet-L
   Projektdatei als `canvas` (fehlt = aus).
 - Noch nicht: das Bild in der Vorschau mit der Maus auf der Leinwand verschieben.
 
-### R. Zauberstab in der Rubrik Hintergrund (umgesetzt in 0.12.43 beta, Knopf „Auswahl entfernen“ und weicher Rand in 0.12.44 beta, fotogenaue Kante in 0.12.46 beta, nacheinander entfernen in 0.12.47 beta)
+### R. Zauberstab in der Rubrik Hintergrund (umgesetzt in 0.12.43 beta, Knopf „Auswahl entfernen“ und weicher Rand in 0.12.44 beta, fotogenaue Kante in 0.12.46 beta, nacheinander entfernen in 0.12.47 beta, zwei Toleranzen, Farbliste und Farbkreis in 0.12.49 beta)
 
 - Eigene Gruppe „ZAUBERSTAB“ unter „HINTERGRUND“; Klicks **wählen nur aus**, erst der Knopf **„Auswahl entfernen“** (bzw.
   „Auswahl unscharf machen“) unter „Letzter Klick“/„Auswahl aufheben“ macht das Ausgewählte zum Hintergrund. Ein vorhandenes
@@ -587,9 +587,12 @@ Gesichtsmodell? Gewicht der PiSA-Regler (λpix/λsem kosten einen zweiten UNet-L
   Bild davor.
 - Symbolknöpfe **Neu / Hinzufügen / Abziehen**, dazu Umschalt + Klick (hinzu) und Alt + Klick (ab); darunter „Letzter Klick“,
   „Auswahl aufheben“, „Auswahl umkehren“.
-- **Toleranz** 0–100 als Abstand in Oklab (quadratisch, 30 voreingestellt), **Aufnahme** 1 Pixel / Mittel 3 × 3 / 5 × 5,
-  **Nur zusammenhängende Fläche** (4 Nachbarn) oder das ganze sichtbare Bild. Toleranz, Aufnahme und „zusammenhängend“ ändern
-  auch den letzten Klick – die Auswahl folgt dem Regler.
+- **Toleranz Farbton** und **Toleranz Helligkeit**, je 0–100 in Oklab (quadratisch, 30 und 35 voreingestellt), **Aufnahme**
+  1 Pixel / Mittel 3 × 3 / 5 × 5, **Nur zusammenhängende Fläche** (4 Nachbarn) oder das ganze sichtbare Bild.
+- **Liste aller angeklickten Farben** mit + oder −, Farbfeld und eigenen Einstellungen, gruppiert in „Hinzugefügt“ und
+  „Abgezogen“, beliebig lang: Die Regler gelten für die gewählte Farbe (zuerst die neueste), × nimmt eine heraus. Abgezogenes geht
+  vor, egal was später dazukommt oder erweitert wird.
+- **Farbkreis am Mauszeiger**, ganz gefüllt mit der Farbe, mit der ein Klick vergleicht (Pixel oder Mittelwert).
 - **Weicher Rand** 0–100 px: wie viele Pixel breit die Kante ausläuft (je zur Hälfte innen und außen); 0 = so scharf wie das
   Foto (die Pixel an der Kante bekommen den Anteil Hintergrund, den ihre Farbe zeigt, kein Schleier um Schrift). Mehr als 0 wird
   genau so übernommen, ohne Verfeinerung am Foto; der schmalste weiche Rand ist ein Pixel des Rechenrasters (auf 24 MP 3 px),

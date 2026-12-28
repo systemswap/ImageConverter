@@ -20,15 +20,14 @@ public enum WandOp
 /// <param name="Op">How the step combines with the selection so far.</param>
 /// <param name="X">Click position in the pixel image (before geometry); ignored for <see cref="WandOp.Invert"/>.</param>
 /// <param name="Y">Click position in the pixel image.</param>
-/// <param name="Tolerance">How different a colour may be and still count as the clicked one, 0 … 100 (see
-/// <see cref="MagicWand.Threshold"/>).</param>
+/// <param name="Tolerance">How different a colour may be and still count as the clicked one.</param>
 /// <param name="Contiguous">Only the area connected to the click; false: every pixel of a similar colour.</param>
 /// <param name="Sample">Edge of the square around the click whose mean colour is compared, in pixels of the grid the
 /// selection is computed on: 1, 3 or 5.</param>
-public sealed record WandStep(WandOp Op, double X, double Y, double Tolerance, bool Contiguous, int Sample)
+public sealed record WandStep(WandOp Op, double X, double Y, WandTolerance Tolerance, bool Contiguous, int Sample)
 {
     /// <summary>Gets the step that inverts the selection.</summary>
-    public static WandStep Inverted { get; } = new(WandOp.Invert, 0, 0, 0, false, 1);
+    public static WandStep Inverted { get; } = new(WandOp.Invert, 0, 0, default, false, 1);
 }
 
 /// <summary>The colours of an image prepared for the magic wand: Oklab per pixel, and the sRGB values it came from.</summary>
@@ -72,6 +71,39 @@ public sealed class WandImage
 
     /// <summary>Gets the colours as given: interleaved R, G, B, sRGB 0 … 1.</summary>
     internal float[] Rgb { get; }
+
+    /// <summary>The colour a click compares with: the mean of the square around a pixel, as far as it lies in the image.</summary>
+    /// <param name="x">Column of the pixel; must lie in the image.</param>
+    /// <param name="y">Row of the pixel; must lie in the image.</param>
+    /// <param name="sample">Edge of the square (1, 3, 5 …).</param>
+    /// <returns>Oklab.</returns>
+    internal (float L, float A, float B) Mean(int x, int y, int sample)
+    {
+        var r = Math.Clamp(sample, 1, 15) / 2;
+        double l = 0, a = 0, b = 0;
+        var n = 0;
+        for (var yy = Math.Max(0, y - r); yy <= Math.Min(Height - 1, y + r); yy++)
+        for (var xx = Math.Max(0, x - r); xx <= Math.Min(Width - 1, x + r); xx++, n++)
+        {
+            var i = (yy * Width + xx) * 3;
+            (l, a, b) = (l + _lab[i], a + _lab[i + 1], b + _lab[i + 2]);
+        }
+        return ((float)(l / n), (float)(a / n), (float)(b / n));
+    }
+
+    /// <summary>The colour a click compares with, to show it before clicking.</summary>
+    /// <param name="x">Column of the pixel.</param>
+    /// <param name="y">Row of the pixel.</param>
+    /// <param name="sample">Edge of the square around it whose mean is taken (1, 3, 5 …).</param>
+    /// <returns>sRGB; null outside the image.</returns>
+    public (byte R, byte G, byte B)? ColourAt(int x, int y, int sample)
+    {
+        if (x < 0 || y < 0 || x >= Width || y >= Height) return null;
+        var (l, a, b) = Mean(x, y, sample);
+        var (r, g, bl) = Oklab.ToSrgb(l, a, b);
+        static byte Byte(float v) => (byte)Math.Round(Math.Clamp(v, 0, 1) * 255);
+        return (Byte(r), Byte(g), Byte(bl));
+    }
 }
 
 /// <summary>
@@ -85,55 +117,24 @@ public sealed class WandImage
 /// </remarks>
 public static class MagicWand
 {
-    /// <summary>Tolerance that is preset: about what is still seen as "the same colour" with noise and soft shadows.</summary>
-    public const double DefaultTolerance = 30;
-
-    /// <summary>
-    /// Largest Oklab distance a tolerance accepts: quadratic, so that low tolerances can be set finely. About 0.02 is the
-    /// smallest visible difference (tolerance 14); 30 accepts 0.09, about a tenth of the way from black to white; 100 accepts
-    /// 1, the distance from black to white, and so everything.
-    /// </summary>
-    /// <param name="tolerance">Tolerance 0 … 100 (clamped).</param>
-    /// <returns>The distance.</returns>
-    public static float Threshold(double tolerance)
-    {
-        var t = (float)(Math.Clamp(double.IsFinite(tolerance) ? tolerance : 0, 0, 100) / 100);
-        return t * t;
-    }
-
     /// <summary>The area one click selects.</summary>
     /// <param name="image">Colours of the image.</param>
     /// <param name="x">Clicked pixel; outside the image the area is empty.</param>
     /// <param name="y">Clicked pixel.</param>
-    /// <param name="tolerance">0 … 100 (<see cref="Threshold"/>).</param>
+    /// <param name="tolerance">How different a colour may be.</param>
     /// <param name="contiguous">Only pixels connected to the click by a path of accepted pixels (4 neighbours).</param>
     /// <param name="sample">Edge of the sample square (1, 3, 5 …); its mean colour is compared.</param>
-    /// <returns>0 or 1 per pixel, row by row (a new array).</returns>
-    public static float[] Area(WandImage image, int x, int y, double tolerance, bool contiguous, int sample)
+    /// <returns>Selected or not per pixel, row by row (a new array).</returns>
+    public static bool[] Area(WandImage image, int x, int y, WandTolerance tolerance, bool contiguous, int sample)
     {
         int w = image.Width, h = image.Height;
-        var result = new float[w * h];
+        var result = new bool[w * h];
         if (x < 0 || y < 0 || x >= w || y >= h) return result;
         var lab = image.Lab;
 
-        // Colour of the click: mean over the sample square, as far as it lies in the image
-        var r = Math.Clamp(sample, 1, 15) / 2;
-        double sl = 0, sa = 0, sb = 0;
-        var n = 0;
-        for (var yy = Math.Max(0, y - r); yy <= Math.Min(h - 1, y + r); yy++)
-        for (var xx = Math.Max(0, x - r); xx <= Math.Min(w - 1, x + r); xx++, n++)
-        {
-            var i = (yy * w + xx) * 3;
-            (sl, sa, sb) = (sl + lab[i], sa + lab[i + 1], sb + lab[i + 2]);
-        }
-        float cl = (float)(sl / n), ca = (float)(sa / n), cb = (float)(sb / n);
-        var limit = Threshold(tolerance);
-        var limit2 = limit * limit;
-        bool Accepts(int p)
-        {
-            float dl = lab[p * 3] - cl, da = lab[p * 3 + 1] - ca, db = lab[p * 3 + 2] - cb;
-            return dl * dl + da * da + db * db <= limit2;
-        }
+        var (cl, ca, cb) = image.Mean(x, y, sample);
+        var limits = tolerance.ToLimits();
+        bool Accepts(int p) => limits.Accept(lab[p * 3] - cl, lab[p * 3 + 1] - ca, lab[p * 3 + 2] - cb);
 
         var seed = y * w + x;
         if (contiguous)
@@ -142,7 +143,7 @@ public static class MagicWand
             var stack = new Stack<int>();
             var seen = new bool[w * h];
             seen[seed] = true;
-            result[seed] = 1;
+            result[seed] = true;
             stack.Push(seed);
             while (stack.Count > 0)
             {
@@ -159,7 +160,7 @@ public static class MagicWand
                 if (seen[q]) return;
                 seen[q] = true;
                 if (!Accepts(q)) return;
-                result[q] = 1;
+                result[q] = true;
                 stack.Push(q);
             }
         }
@@ -168,37 +169,24 @@ public static class MagicWand
             Parallel.For(0, h, row =>
             {
                 for (int i = row * w, end = i + w; i < end; i++)
-                    if (Accepts(i)) result[i] = 1;
+                    result[i] = Accepts(i);
             });
-            result[seed] = 1;
+            result[seed] = true;
         }
         return result;
     }
 
-    /// <summary>Combines a step's area with the selection so far.</summary>
-    /// <param name="selection">Selection so far (not modified).</param>
-    /// <param name="area">Area of the step; ignored for <see cref="WandOp.Invert"/>.</param>
-    /// <param name="op">How to combine.</param>
-    /// <returns>The new selection (a new array).</returns>
-    public static float[] Combine(float[] selection, float[]? area, WandOp op)
+    /// <summary>The area of a step: what its click selects.</summary>
+    /// <param name="image">Colours of the image.</param>
+    /// <param name="step">The step.</param>
+    /// <param name="toGrid">Converts a click position to a pixel of <paramref name="image"/>.</param>
+    /// <returns>Selected or not per pixel; null for <see cref="WandOp.Invert"/>, which has no area.</returns>
+    internal static bool[]? Area(WandImage image, WandStep step, Func<double, double, (int X, int Y)> toGrid)
     {
-        var result = new float[selection.Length];
-        switch (op)
-        {
-            case WandOp.New:
-                Array.Copy(area!, result, result.Length);
-                break;
-            case WandOp.Add:
-                for (var i = 0; i < result.Length; i++) result[i] = Math.Max(selection[i], area![i]);
-                break;
-            case WandOp.Subtract:
-                for (var i = 0; i < result.Length; i++) result[i] = Math.Min(selection[i], 1 - area![i]);
-                break;
-            case WandOp.Invert:
-                for (var i = 0; i < result.Length; i++) result[i] = 1 - selection[i];
-                break;
-        }
-        return result;
+        if (step.Op == WandOp.Invert) return null;
+        if (!double.IsFinite(step.X) || !double.IsFinite(step.Y)) return new bool[image.Width * image.Height];
+        var (x, y) = toGrid(step.X, step.Y);
+        return Area(image, x, y, step.Tolerance, step.Contiguous, step.Sample);
     }
 
     /// <summary>The selection that a list of steps makes, starting from nothing selected.</summary>
@@ -206,26 +194,44 @@ public static class MagicWand
     /// <param name="steps">The steps, oldest first.</param>
     /// <param name="toGrid">Converts a click position of a step to a pixel of <paramref name="image"/>.</param>
     /// <returns>0 or 1 per pixel (a new array).</returns>
-    public static float[] Select(WandImage image, IReadOnlyList<WandStep> steps, Func<double, double, (int X, int Y)> toGrid)
+    public static float[] Select(WandImage image, IReadOnlyList<WandStep> steps, Func<double, double, (int X, int Y)> toGrid) =>
+        Select(image.Width * image.Height, steps, step => Area(image, step, toGrid));
+
+    /// <summary>The selection that a list of steps makes, with the areas of the steps given.</summary>
+    /// <param name="length">Number of pixels.</param>
+    /// <param name="steps">The steps, oldest first.</param>
+    /// <param name="area">Area of a step (<see cref="Area(WandImage, WandStep, Func{double, double, ValueTuple{int, int}})"/>).</param>
+    /// <returns>0 or 1 per pixel (a new array).</returns>
+    internal static float[] Select(int length, IReadOnlyList<WandStep> steps, Func<WandStep, bool[]?> area)
     {
-        var selection = new float[image.Width * image.Height];
-        foreach (var step in steps) selection = Apply(image, selection, step, toGrid);
+        var selection = new float[length];
+        foreach (var step in steps)
+        {
+            var pixels = area(step);
+            switch (step.Op)
+            {
+                case WandOp.New:
+                    for (var i = 0; i < length; i++) selection[i] = pixels![i] ? 1 : 0;
+                    break;
+                case WandOp.Add:
+                    for (var i = 0; i < length; i++) if (pixels![i]) selection[i] = 1;
+                    break;
+                case WandOp.Subtract:
+                    for (var i = 0; i < length; i++) if (pixels![i]) selection[i] = 0;
+                    break;
+                case WandOp.Invert:
+                    for (var i = 0; i < length; i++) selection[i] = 1 - selection[i];
+                    break;
+            }
+        }
         return selection;
     }
 
-    internal static float[] Apply(WandImage image, float[] selection, WandStep step, Func<double, double, (int X, int Y)> toGrid)
-    {
-        if (step.Op == WandOp.Invert) return Combine(selection, null, WandOp.Invert);
-        if (!double.IsFinite(step.X) || !double.IsFinite(step.Y)) return step.Op == WandOp.New ? new float[selection.Length] : selection;
-        var (x, y) = toGrid(step.X, step.Y);
-        return Combine(selection, Area(image, x, y, step.Tolerance, step.Contiguous, step.Sample), step.Op);
-    }
-
-    /// <summary>The largest tolerance of the clicks among the steps (<see cref="DefaultTolerance"/> without clicks).</summary>
+    /// <summary>The largest tolerance of the clicks among the steps (<see cref="WandTolerance.Default"/> without clicks).</summary>
     /// <param name="steps">The steps of a selection.</param>
-    /// <returns>Tolerance 0 … 100.</returns>
-    public static double Tolerance(IReadOnlyList<WandStep> steps) =>
-        steps.Where(s => s.Op != WandOp.Invert).Select(s => s.Tolerance).DefaultIfEmpty(DefaultTolerance).Max();
+    /// <returns>The larger limit of each kind.</returns>
+    public static WandTolerance Tolerance(IReadOnlyList<WandStep> steps) =>
+        steps.Where(s => s.Op != WandOp.Invert).Select(s => s.Tolerance).DefaultIfEmpty(WandTolerance.Default).Aggregate(WandTolerance.Larger);
 
     /// <summary>
     /// Softens the edge of a selection over a given width: across a straight border the value falls from 1 to 0 over exactly
@@ -338,13 +344,13 @@ public static class MagicWand
     /// the wand left out faint. Between <see cref="MatteTrustFrom"/> and <see cref="MatteTrustFull"/> times the tolerance's
     /// distance the two are blended.</para>
     /// </remarks>
-    public static float[] Matte(float[] selection, WandImage image, double tolerance)
+    public static float[] Matte(float[] selection, WandImage image, WandTolerance tolerance)
     {
         int w = image.Width, h = image.Height;
         if (selection.Length != w * h) throw new ArgumentException($"{selection.Length} ≠ {w * h}", nameof(selection));
         var lab = image.Lab;
         var rgb = image.Rgb;
-        var limit = Math.Max(Threshold(tolerance), MatteMinLimit);
+        var limits = tolerance.ToLimits(MatteMinLimit);
         var result = new float[w * h];
         Parallel.For(0, h, y =>
         {
@@ -406,7 +412,7 @@ public static class MagicWand
                 }
                 (fL, fA, fB, fR, fG, fBl) = (fL / fn, fA / fn, fB / fn, fR / fn, fG / fn, fBl / fn);
 
-                var contrast = Math.Sqrt((fL - bL) * (fL - bL) + (fA - bA) * (fA - bA) + (fB - bB) * (fB - bB)) / limit;
+                var contrast = limits.Times(fL - bL, fA - bA, fB - bB);
                 var trust = (float)Math.Clamp((contrast - MatteTrustFrom) / (MatteTrustFull - MatteTrustFrom), 0, 1);
                 double uR = bR - fR, uG = bG - fG, uB = bBl - fBl;
                 var length = uR * uR + uG * uG + uB * uB;
@@ -524,7 +530,7 @@ public static class MagicWand
     /// far more than those at its edge: a click also selects a thin line of mixed pixels along the edge of another object,
     /// and that line must not soften it. Away from the other selections the result is that of the selection alone (No. 138).</para>
     /// </remarks>
-    public static (float[] Edge, float[]? Soft) Merge(IReadOnlyList<(float[] Selection, double Feather)> parts, WandImage image, double tolerance)
+    public static (float[] Edge, float[]? Soft) Merge(IReadOnlyList<(float[] Selection, double Feather)> parts, WandImage image, WandTolerance tolerance)
     {
         int w = image.Width, h = image.Height, n = w * h;
         if (parts.Count == 0 || parts.Any(p => p.Selection.Length != n)) throw new ArgumentException($"{parts.Count} × {n}", nameof(parts));
@@ -605,8 +611,8 @@ public static class MagicWand
 }
 
 /// <summary>
-/// Computes the selection of a list of wand steps again and again on the same image, building on the previous result:
-/// a new click or a changed setting of the last one (also when inverted after it) computes only that click.
+/// Computes the selection of a list of wand steps again and again on the same image: the area of every click is kept, so
+/// that a new click or changed settings of any one of them compute only that click.
 /// </summary>
 /// <param name="image">Colours of the image.</param>
 /// <param name="toGrid">Converts a click position to a pixel of <paramref name="image"/>.</param>
@@ -614,12 +620,37 @@ public static class MagicWand
 public sealed class WandSelector(WandImage image, Func<double, double, (int X, int Y)> toGrid)
 {
     private readonly Lock _lock = new();
-    private (WandStep[] Steps, float[] Selection)? _last, _beforeClick;
+    private Dictionary<WandStep, bool[]> _areas = [];   // of the clicks of the last selection
+    private (WandStep[] Steps, float[] Selection)? _last;
 
     /// <summary>Gets the colours the selections are computed on.</summary>
     public WandImage Image => image;
 
-    /// <summary>The selection of a list of steps (as <see cref="MagicWand.Select"/>).</summary>
+    /// <summary>The colour a click compares with.</summary>
+    /// <param name="x">Click position, as in <see cref="WandStep"/>.</param>
+    /// <param name="y">Click position.</param>
+    /// <param name="sample">Edge of the sample square (1, 3, 5 …).</param>
+    /// <returns>sRGB; null outside the image.</returns>
+    public (byte R, byte G, byte B)? ColourAt(double x, double y, int sample)
+    {
+        if (!double.IsFinite(x) || !double.IsFinite(y)) return null;
+        var (gx, gy) = toGrid(x, y);
+        return image.ColourAt(gx, gy, sample);
+    }
+
+    /// <summary>Whether the pixel at a position is selected.</summary>
+    /// <param name="steps">The steps of the selection.</param>
+    /// <param name="x">Position, as in <see cref="WandStep"/>.</param>
+    /// <param name="y">Position.</param>
+    /// <returns>false outside the image.</returns>
+    public bool IsSelected(IReadOnlyList<WandStep> steps, double x, double y)
+    {
+        if (!double.IsFinite(x) || !double.IsFinite(y)) return false;
+        var (gx, gy) = toGrid(x, y);
+        return gx >= 0 && gy >= 0 && gx < image.Width && gy < image.Height && Select(steps)[gy * image.Width + gx] >= 0.5f;
+    }
+
+    /// <summary>The selection of a list of steps (as <see cref="MagicWand.Select(WandImage, IReadOnlyList{WandStep}, Func{double, double, ValueTuple{int, int}})"/>).</summary>
     /// <param name="steps">The steps, oldest first.</param>
     /// <returns>0 or 1 per pixel; must not be modified (it is kept for the next call).</returns>
     public float[] Select(IReadOnlyList<WandStep> steps)
@@ -627,25 +658,18 @@ public sealed class WandSelector(WandImage image, Func<double, double, (int X, i
         lock (_lock)
         {
             var wanted = steps.ToArray();
-            if (Matches(_last, wanted, wanted.Length)) return _last!.Value.Selection;
-            // The last click is what the settings change, even when the selection was inverted after it; the state before it
-            // is kept, so that changing it again computes only this one click
-            var click = Array.FindLastIndex(wanted, s => s.Op != WandOp.Invert);
-            float[] selection;
-            int from;
-            if (wanted.Length > 0 && Matches(_last, wanted, wanted.Length - 1)) (selection, from) = (_last!.Value.Selection, wanted.Length - 1);
-            else if (click >= 0 && Matches(_beforeClick, wanted, click)) (selection, from) = (_beforeClick!.Value.Selection, click);
-            else (selection, from) = (new float[image.Width * image.Height], 0);
-            for (var i = from; i < wanted.Length; i++)
+            if (_last is { } last && last.Steps.AsSpan().SequenceEqual(wanted)) return last.Selection;
+            var areas = new Dictionary<WandStep, bool[]>();
+            var selection = MagicWand.Select(image.Width * image.Height, wanted, step =>
             {
-                if (i == click) _beforeClick = (wanted[..i], selection);
-                selection = MagicWand.Apply(image, selection, wanted[i], toGrid);
-            }
+                if (step.Op == WandOp.Invert) return null;
+                var click = step with { Op = WandOp.New };   // the area does not depend on how it is combined
+                if (areas.TryGetValue(click, out var area)) return area;
+                return areas[click] = _areas.TryGetValue(click, out var kept) ? kept : MagicWand.Area(image, click, toGrid)!;
+            });
+            _areas = areas;
             _last = (wanted, selection);
             return selection;
         }
     }
-
-    private static bool Matches((WandStep[] Steps, float[] Selection)? cached, WandStep[] wanted, int count) =>
-        cached is { } c && c.Steps.Length == count && c.Steps.AsSpan().SequenceEqual(wanted.AsSpan(0, count));
 }

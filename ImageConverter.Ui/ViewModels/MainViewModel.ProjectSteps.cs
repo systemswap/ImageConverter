@@ -295,7 +295,10 @@ public partial class MainViewModel
     };
 
     private static List<ProjectWandStep> ToProject(IReadOnlyList<WandStep> steps) =>
-        steps.Select(w => new ProjectWandStep { Op = w.Op, X = w.X, Y = w.Y, Tolerance = w.Tolerance, Contiguous = w.Contiguous, Sample = w.Sample }).ToList();
+        steps.Select(w => new ProjectWandStep
+        {
+            Op = w.Op, X = w.X, Y = w.Y, Tolerance = w.Tolerance.Colour, Lightness = w.Tolerance.Lightness, Contiguous = w.Contiguous, Sample = w.Sample,
+        }).ToList();
 
     private static ProjectStroke ToProject(BrushStroke s) => new()
     {
@@ -366,6 +369,8 @@ public partial class MainViewModel
 
         static double Feather(double feather) => Math.Clamp(V(feather), 0, MaxWandFeather);
 
+        static double Limit(double tolerance) => Math.Clamp(V(tolerance), 0, 100);
+
         static List<WandPass>? Passes(List<ProjectWandPass>? passes)
         {
             if (passes is null or { Count: 0 }) return null;
@@ -380,7 +385,8 @@ public partial class MainViewModel
             if (steps is null or { Count: 0 }) return null;
             if (steps.Count > MaxWandSteps) throw Damaged();
             return steps.Select(s => Enum.IsDefined(s.Op)
-                    ? new WandStep(s.Op, V(s.X), V(s.Y), Math.Clamp(V(s.Tolerance), 0, 100), s.Contiguous, s.Sample is 1 or 3 or 5 ? s.Sample : 1)
+                    ? new WandStep(s.Op, V(s.X), V(s.Y), new(Limit(s.Tolerance), s.Lightness is { } lightness ? Limit(lightness) : null), s.Contiguous,
+                        s.Sample is 1 or 3 or 5 ? s.Sample : 1)
                     : throw Damaged())
                 .ToList();
         }

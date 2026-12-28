@@ -161,3 +161,8 @@ entfernen ohne Modell 1,5 s, mit 100 px weichem Rand 1,7 s.
 Nacheinander entfernen (0.12.47 beta, 6000 × 4000, Prüfprogramm „zauberstab-folge“): Alle Auswahlen werden jedes Mal neu
 gerechnet, die Kante aber nur einmal für die ganze Fläche; der Hauptteil bleibt das Zusammensetzen in voller Auflösung. Erste
 Auswahl 1,3–1,5 s, zweite 1,4 s, dritte 0,8 s, dritte mit weichem Rand 60 px neben harten 0,7–1,0 s.
+
+Zwei Toleranzen und Farbliste (0.12.49 beta, dasselbe 24-MP-Bild, Raster 2048 × 1365; Bestwerte aus zwölf Läufen bei stark
+ausgelastetem Rechner, alte und neue Regel abwechselnd): Die Fläche einer Farbe kostet 31–35 ms statt 26 ms mit einer gemeinsamen
+Toleranz. `WandSelector` merkt sich die Fläche jeder Farbe; Klick und Regler rechnen daher nur eine, auch bei 25 Farben. Alle auf
+einmal rechnet nur das Laden eines Projekts (20 Farben rund 0,6 s). Die Farbe für den Kreis am Mauszeiger kostet 0,02 ms.

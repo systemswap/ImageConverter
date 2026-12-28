@@ -79,7 +79,8 @@ public class ProjectStepsTests
     [Fact]
     public void MagicWand_SurvivesSavingAndReading_WithAndWithoutModel()
     {
-        WandStep[] wand = [new(WandOp.New, 12.5, 40.25, 30, true, 3), new(WandOp.Add, 500, 7, 12, false, 1), WandStep.Inverted, new(WandOp.Subtract, 3, 4, 100, true, 5)];
+        WandStep[] wand = [new(WandOp.New, 12.5, 40.25, new(30, 41.5), true, 3), new(WandOp.Add, 500, 7, new(12, 0), false, 1), WandStep.Inverted,
+            new(WandOp.Subtract, 3, 4, new(26, null), true, 5)];
         var only = new SavedStep(ImageStepKind.Background, "Hintergrund entfernt", "Zauberstab", null,
             new BackgroundStepSpec(BackgroundViewModel.WandOnlyId, new SourceRect(0, 0, 640, 480), [], BackgroundMode.Transparent, 0.5, wand, WandFeather: 12.5));
         var withModel = new SavedStep(ImageStepKind.Background, "Hintergrund unscharf", "BiRefNet + Zauberstab", null,
@@ -95,12 +96,17 @@ public class ProjectStepsTests
         Assert.Equal(wand[..1], b.Wand);
         Assert.Equal(0, b.WandFeather);
         Assert.Null(b.WandBefore);
+
+        // Files with one tolerance for colour and lightness together keep it
+        var older = new ProjectStep { Kind = ImageStepKind.Background, Model = "wand-only", Region = [0, 0, 10, 10],
+            Wand = [new ProjectWandStep { X = 1, Y = 2, Tolerance = 26 }] };
+        Assert.Equal(new WandTolerance(26, null), ((BackgroundStepSpec)MainViewModel.FromProject(older).Spec!).Wand![0].Tolerance);
     }
 
     [Fact]
     public void EarlierMagicWandSelections_SurviveSavingAndReading_WithTheirSoftEdges()
     {
-        WandStep Click(double x) => new(WandOp.New, x, 20, 30, true, 1);
+        WandStep Click(double x) => new(WandOp.New, x, 20, WandTolerance.Default, true, 1);
         var step = new SavedStep(ImageStepKind.Background, "Hintergrund entfernt", "Zauberstab", null,
             new BackgroundStepSpec(BackgroundViewModel.WandOnlyId, new SourceRect(0, 0, 640, 480), [], BackgroundMode.Transparent, 0.5, [Click(3)], 7,
                 [new WandPass([Click(1), WandStep.Inverted], 0), new WandPass([], 5), new WandPass([Click(2)], 40)]));

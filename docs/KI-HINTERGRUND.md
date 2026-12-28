@@ -1,6 +1,6 @@
 # Hintergrund entfernen
 
-Stand 28.12.2026 (0.12.48 beta). Eigene Rubrik „Hintergrund“ in der Leiste links. Das Modell stellt das Motiv frei, der
+Stand 28.12.2026 (0.12.49 beta). Eigene Rubrik „Hintergrund“ in der Leiste links. Das Modell stellt das Motiv frei, der
 Zauberstab wählt Flächen ähnlicher Farbe als Hintergrund aus (mit oder ohne Modell); der Hintergrund wird **transparent** oder
 **unscharf** (Porträt-Effekt, Regler „Stärke“). Ein Bildschritt im Pixelbild wie
 „Entfernt“: Zeile „Hintergrund entfernt“ / „Hintergrund unscharf“ in „Bearbeitungen“, Rückgängig mit Strg+Z, vor
@@ -51,15 +51,35 @@ das Ausgewählte zum Hintergrund. So lässt sich die Auswahl in Ruhe aus mehrere
 - **Maus:** „Zauberstab“ in der Zeile „Maus“ oder einer der drei Modusknöpfe macht die Maus zum Zauberstab.
 - **Neu / Hinzufügen / Abziehen** (Symbolknöpfe): was ein Klick tut. Umschalt + Klick fügt immer hinzu, Alt + Klick zieht immer
   ab (Strg + Ziehen bleibt das Verschieben der Ansicht).
-- **Unter der Auswahl**, sobald etwas ausgewählt ist: **Letzter Klick** nimmt den letzten Schritt zurück, **Auswahl aufheben**
+- **Unter der Auswahl**, sobald etwas ausgewählt ist: **Letzter Klick** nimmt den zuletzt gemachten Schritt zurück (wo immer er in
+  der Liste steht), **Auswahl aufheben**
   alles, **Auswahl umkehren** tauscht Ausgewähltes und nicht Ausgewähltes – etwa erst das Motiv anklicken, dann umkehren.
-- **Toleranz** 0–100: Abstand im Oklab-Farbraum, quadratisch (Grenze = (Toleranz / 100)²): 14 ≈ 0,02, der kleinste sichtbare
-  Unterschied; 30 (voreingestellt) ≈ 0,09; 100 = 1, Schwarz gegen Weiß, also alles. Quadratisch, damit sich kleine Toleranzen
-  fein einstellen lassen. Oklab, weil er gleichmäßig wahrgenommen wird: Eine Toleranz wählt im Dunkeln etwa so viel aus wie im
-  Hellen und bei Grau so viel wie bei kräftigen Farben – Abstände je RGB-Kanal nehmen in den Schatten viel mehr, als man sieht.
-  **Der Regler ändert auch den letzten Klick**: Die Auswahl folgt ihm, statt dass man neu klicken muss (ebenso „Aufnahme“ und
-  „Nur zusammenhängende Fläche“), auch wenn die Auswahl danach umgekehrt wurde.
-  Nach „Letzter Klick“ springen die Einstellungen auf den Klick, der nun der letzte ist.
+- **Liste der Farben**, sobald etwas ausgewählt ist: jede angeklickte Farbe eine Zeile mit Zeichen (+ hinzugefügt, − abgezogen),
+  Farbfeld und ihren Einstellungen, gruppiert in „Hinzugefügt“ und „Abgezogen“. Die Zeile mit dem Punkt ist gewählt: Regler,
+  „Aufnahme“ und „Nur zusammenhängende Fläche“ gelten für sie, die Auswahl folgt sofort. Gewählt ist zuerst die neueste Farbe; eine
+  neue Farbe übernimmt die Einstellungen, die gerade zu sehen sind. × nimmt eine Farbe wieder heraus. Die Liste wächst mit und
+  rollt ab etwa zehn Zeilen in sich, die gewählte Zeile bleibt dabei im Blick.
+  - **Reihenfolge:** erst alles Hinzugefügte, dann alles Abgezogene (`PlaceFor`). Abgezogenes bleibt also weg, auch wenn danach
+    eine andere Farbe erweitert wird oder dazukommt – in der Reihenfolge der Klicks käme es dadurch zurück. Liegt ein
+    hinzugefügter Klick in einer abgezogenen Farbe, sagt das der Hinweis unter den Reglern.
+  - **„Auswahl umgekehrt“** steht als eigene Zeile und schließt den Abschnitt davor ab; Klicks danach ändern die umgekehrte Auswahl.
+    Noch einmal umkehren nimmt die Zeile wieder heraus.
+- **Toleranz Farbton** und **Toleranz Helligkeit**, je 0–100: Ein Pixel gehört dazu, wenn er in beidem nahe genug an der
+  angeklickten Farbe liegt (`WandTolerance`), gemessen in Oklab.
+  - **Farbton** (mit Sättigung): Abstand in der Ebene (a, b), Grenze 0,64 · (Toleranz / 100)²: 18 ≈ 0,02, gerade sichtbar;
+    30 (voreingestellt) ≈ 0,058; 100 jede Farbe. **Helligkeit:** Unterschied in L, Grenze (Toleranz / 100)²: 14 ≈ 0,02;
+    35 (voreingestellt) ≈ 0,12; 100 = 1, Schwarz bis Weiß. Quadratisch, damit sich kleine Werte fein einstellen lassen.
+  - **Warum zwei:** Farbige Schrift auf Papier unterscheidet sich vom Papier fast nur im Farbton (Rot auf weißem Papier im Foto:
+    0,06–0,12), in sich selbst aber stark in der Helligkeit – dünne und dicke Striche, Licht und Schatten. Mit einem Wert für den
+    Abstand von beidem zusammen kam das Papier mit, bevor die Schrift ganz ausgewählt war (Fehlergedächtnis Nr. 140).
+  - **Oklab,** weil er gleichmäßig wahrgenommen wird: Eine Toleranz wählt im Dunkeln etwa so viel aus wie im Hellen – Abstände je
+    RGB-Kanal nehmen in den Schatten viel mehr, als man sieht.
+  - **Farbige Schrift auswählen:** auf einen kräftigen Strich klicken, „Nur zusammenhängende Fläche“ aus, Farbton bei 30–36, dann
+    Helligkeit auf 45–60. Kommt das Papier mit, den Farbton verkleinern.
+- **Farbkreis am Mauszeiger:** Über dem Bild zeigt ein Kreis neben dem Mauszeiger die Farbe, mit der ein Klick dort vergleicht –
+  ganz gefüllt mit der Farbe des Pixels bzw. mit dem Mittel aus 3 × 3 oder 5 × 5. So sieht man an dünnen Strichen vor dem Klick, ob
+  man die Schrift oder schon das Papier trifft. Die Farbe kommt aus demselben verkleinerten Bereich wie die Auswahl; solange der
+  noch gerechnet wird (nach dem Öffnen Sekundenbruchteile), fehlt der Kreis, die Maus wartet nicht darauf.
 - **Aufnahme:** verglichen wird mit dem angeklickten Pixel oder dem Mittel aus 3 × 3 bzw. 5 × 5 Pixeln um ihn (bei Rauschen und
   feinen Mustern sicherer). Jeder Pixel wird mit dieser Farbe verglichen, nicht mit seinen Nachbarn – sonst kröche die Auswahl
   über langsame Verläufe ins ganze Bild. Der angeklickte Pixel gehört immer dazu.
@@ -79,8 +99,10 @@ das Ausgewählte zum Hintergrund. So lässt sich die Auswahl in Ruhe aus mehrere
     der Kante vom Foto 0,106 → 0,014, Schleier im Mittel 0,015 → 0,001.
   - **Rauschen:** Weicht F von B kaum mehr als die Toleranz ab, sind die nicht ausgewählten Pixel Rauschen oder ein Verlauf,
     keine Kante. Dort bleibt der Anteil ausgewählter Pixel im 3 × 3-Feld (einzelne Rauschpixel, die der Zauberstab ausließ,
-    bleiben blass); zwischen dem 1,5- und 3-Fachen des Toleranzabstands (größte Toleranz der Klicks, mindestens 0,02) wird
-    übergeblendet. Ohne diese Grenze wurden aus Rauschpixeln deckende Punkte (bis 0,98 statt 0,34).
+    bleiben blass); zwischen dem 1,5- und 3-Fachen des Toleranzabstands (größte Toleranz der Klicks, mindestens 0,02; bei
+    Farbton und Helligkeit das größere Vielfache von beiden) wird übergeblendet. Ohne diese Grenze wurden aus Rauschpixeln deckende Punkte (bis 0,98 statt 0,34). Verworfen: der Farbe
+    schon dann zu vertrauen, wenn nicht ausgewählte Pixel eine Fläche bilden – bei roter Schrift auf Papier blieb damit in drei
+    von vier gemessenen Fällen mehr Röte stehen (10 → 21 %, 0,8 → 7 %, 17 → 19 %; nur einmal weniger, 23 → 19 %).
   - **Grenze:** Wo das Foto keine Kante hat (mitten in einem Verlauf), macht der Guided Filter aus dem Schnitt einen Übergang
     über sein Fenster (auf 24 MP rund 30 px) – wie bisher; meist liegt die Grenze aber an einer Kante des Motivs.
   - **Mehr als 0:** die Kante aus „0“ wird mit einem Dreieckskern dieser Gesamtbreite weichgezeichnet (zwei Kastenfilter halber Breite
@@ -137,9 +159,10 @@ das Ausgewählte zum Hintergrund. So lässt sich die Auswahl in Ruhe aus mehrere
   der Kante stehen. Das gilt auch mit Modell: an einer Rechteckkante mit BiRefNet lite außen 59 → 52, innen fehlend 37 → 22
   (Summen der Deckkraft). Das Bild für das Modell selbst wird weiter mit Lanczos verkleinert. Die Klicks
   liegen im Pixelbild (vor der Geometrie): Sie bleiben beim Drehen, Spiegeln und Zuschneiden gültig; ein Klick außerhalb des
-  sichtbaren Bereichs wählt nichts. `WandSelector` rechnet auf dem vorigen Ergebnis weiter, ein neuer Klick oder ein bewegter
-  Regler kostet nur diesen einen Schritt.
-- **Projektdatei:** die Schritte (`wand`: Art, Stelle, Toleranz, zusammenhängend, Aufnahme) und `wandFeather` (weicher Rand in
+  sichtbaren Bereichs wählt nichts. `WandSelector` merkt sich die Fläche jeder angeklickten Farbe, ein neuer Klick oder ein bewegter
+  Regler kostet nur diese eine Farbe – auch bei 25 Farben in der Liste.
+- **Projektdatei:** die Schritte (`wand`: Art, Stelle, `tolerance` für den Farbton, `lightness` für die Helligkeit, zusammenhängend,
+  Aufnahme; ohne `lightness`, bis 0.12.48, gilt `tolerance` wie damals für beides zusammen – ältere Projekte sehen unverändert aus) und `wandFeather` (weicher Rand in
   Pixeln, 0 wenn nicht angegeben; `wandSmooth` aus 0.12.43 wird überlesen) im Hintergrund-Schritt, dazu `wandBefore` mit den
   vorher entfernten Auswahlen (je `steps` und `feather`; ältere Versionen überlesen das Feld und entfernen nur die letzte); ohne
   Modell steht `wand-only` als Modell. Beim Laden wird die Auswahl aus den Klicks neu gerechnet (pixelgleich mit derselben Version; seit
@@ -147,8 +170,9 @@ das Ausgewählte zum Hintergrund. So lässt sich die Auswahl in Ruhe aus mehrere
   also etwas sauberer aus).
 - Tempo (Desktop, 32 Threads, 24 MP mit Rauschen): erster Klick 0,7 s (Bereich verkleinern, Oklab), jeder weitere Klick und jede
   Reglerbewegung 0,2–0,3 s, weicher Rand 0,2 s; Entfernen ohne Modell 1,4–1,8 s, mit 100 px weichem Rand etwa 0,4 s mehr.
-- Code: `MagicWand`, `WandSelector`, `WandStep` (`Core/Imaging/MagicWand.cs`); `BackgroundRemover.Plain`, `WithoutSelection`,
-  `ToWorkGrid`; `BackgroundViewModel.Wand.cs`; `CropView.WandActive`, `Overlay`. Tests: `MagicWandTests`,
+- Code: `MagicWand`, `WandSelector`, `WandStep` (`Core/Imaging/MagicWand.cs`), `WandTolerance`; `BackgroundRemover.Plain`, `WithoutSelection`,
+  `ToWorkGrid`; `BackgroundViewModel.Wand.cs`, `BackgroundViewModel.WandList.cs` (`WandRow`); `CropView.WandActive`, `Overlay`,
+  `CropView.Swatch.cs`. Tests: `MagicWandTests`,
   `ProjectStepsTests.MagicWand_SurvivesSavingAndReading_WithAndWithoutModel`,
   `…EarlierMagicWandSelections_SurviveSavingAndReading_WithTheirSoftEdges`; Prüfprogramm im unsichtbaren Fenster (Klicks mit
   Umschalt/Alt, Regler, Umkehren, Spiegeln, Anwenden ohne/mit Modell, Export, Projektdatei).

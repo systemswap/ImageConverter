@@ -54,6 +54,7 @@ public partial class BackgroundViewModel : ViewModelBase, IBrushTool
     {
         _main = main;
         _ai = ai;
+        WandProbe = NewProbe();
         _ai.ModelsChanged += (_, _) => Rescan();
         _main.PropertyChanged += OnMainPropertyChanged;
         // Every image step, undo, redo and image switch rebuilds the "Edits" list: the shown image may have changed
@@ -504,7 +505,7 @@ public partial class BackgroundViewModel : ViewModelBase, IBrushTool
         var cached = _mask is { } m && ReferenceEquals(m.Image, start) && m.ModelId == model.Id && m.Mask.Region == region ? m.Mask : null;
         var (mode, blur) = (Mode, BlurStrength / 100);
         // The selection shown in the preview, computed on the same grid; otherwise computed in the run
-        var selector = _wand is { } sel && ReferenceEquals(sel.Image, start) && sel.Region == region ? sel.Selector : null;
+        var selector = ReadySelector(start, region) is { IsCompletedSuccessfully: true } ready ? ready.Result : null;
 
         using var cts = new CancellationTokenSource();
         _runCts = cts;

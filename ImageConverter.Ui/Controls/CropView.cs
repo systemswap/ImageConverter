@@ -27,7 +27,7 @@ namespace ImageConverter.Controls;
 /// The selection is held in image pixels, not in screen coordinates; otherwise it
 /// would shift whenever the window size or zoom changes.
 /// </summary>
-public sealed class CropView : Control
+public sealed partial class CropView : Control
 {
     public static readonly StyledProperty<Bitmap?> SourceProperty =
         AvaloniaProperty.Register<CropView, Bitmap?>(nameof(Source));
@@ -629,7 +629,12 @@ public sealed class CropView : Control
             Selection = IsRotated ? ShrinkIntoRotated(ReshapeAroundCenter(sel, AspectRatio)) : Round(ReshapeAroundCenter(sel, AspectRatio));
 
         if (change.Property == PickActiveProperty && !PickActive) _pickHover = null;
-        if (change.Property == WandActiveProperty && !WandActive && _mode == DragMode.None) Cursor = Cursor.Default;
+        if (change.Property == WandActiveProperty && !WandActive)
+        {
+            HoverWand(null);
+            if (_mode == DragMode.None) Cursor = Cursor.Default;
+        }
+        if (change.Property == WandProbeProperty) HoverWand(_wandHover);
         if (change.Property == BrushActiveProperty && !BrushActive)
         {
             _brushHover = null;
@@ -1195,6 +1200,7 @@ public sealed class CropView : Control
                     // over the divider: drag instead of paint/sample, no brush circle
                     _brushHover = null;
                     _pickHover = null;
+                    HoverWand(null);
                     Cursor = CursorWestEast;
                     InvalidateVisual();
                     return;
@@ -1208,7 +1214,8 @@ public sealed class CropView : Control
                 }
                 if (WandActive && !IsRotated)
                 {
-                    Cursor = OnImage(p) ? CursorCross : Cursor.Default;
+                    HoverWand(OnImage(p) ? ToImage(p) : null);
+                    Cursor = _wandHover is null ? Cursor.Default : CursorCross;
                     return;
                 }
                 if (PickActive)
@@ -1362,6 +1369,7 @@ public sealed class CropView : Control
             _drawHover = null;
             InvalidateVisual();
         }
+        HoverWand(null);
         if (_pickHover is null && _brushHover is null) return;
         _pickHover = null;   // hide the magnifier when the pointer leaves the preview
         _brushHover = null;
@@ -1704,6 +1712,13 @@ public sealed class CropView : Control
         }
     }
 
+    /// <summary>Centre of a circle next to a point on screen, up and to the left of it, or on the other side where there is no room.</summary>
+    private static Point BesidePointer(Point at, double radius)
+    {
+        var off = radius + 26;
+        return new Point(at.X - off - radius < 0 ? at.X + off : at.X - off, at.Y - off - radius < 0 ? at.Y + off : at.Y - off);
+    }
+
     /// <summary>
     /// Magnifier next to an image point: enlarged image and crosshair; <paramref name="overlay"/> draws on top (given the
     /// mapping image point → magnifier), e.g. the edges at a corner or the sampling area of the eyedropper.
@@ -1711,11 +1726,8 @@ public sealed class CropView : Control
     private void DrawLoupe(DrawingContext context, Point corner, Action<Func<Point, Point>>? overlay)
     {
         if (Source is not { } bmp || ImageSize.Width <= 0) return;
-        var sp = ToScreenPoint(corner);
-        var off = LoupeRadius + 26;
-        var cx = sp.X - off - LoupeRadius < 0 ? sp.X + off : sp.X - off;
-        var cy = sp.Y - off - LoupeRadius < 0 ? sp.Y + off : sp.Y - off;
-        var center = new Point(cx, cy);
+        var center = BesidePointer(ToScreenPoint(corner), LoupeRadius);
+        var (cx, cy) = (center.X, center.Y);
         var dest = new Rect(cx - LoupeRadius, cy - LoupeRadius, 2 * LoupeRadius, 2 * LoupeRadius);
 
         // image point → magnifier
@@ -2533,6 +2545,7 @@ public sealed class CropView : Control
 
         if (!rotated) RenderPickMarkers(context);
         if (!rotated) RenderBrush(context);
+        if (!rotated) RenderSwatch(context);
         if (PickActive && _pickHover is { } hover && !rotated)
         {
             var r = WhiteBalance.SampleRadius(ImageSize.Width, ImageSize.Height);
