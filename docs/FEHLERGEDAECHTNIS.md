@@ -3466,3 +3466,54 @@ Test oder Nachweis.
   fällt der alte Test immer durch, der neue nie.
 - **Nicht tun:** in Tests darauf bauen, dass der nächste Aufruf schneller ist als eine Hintergrundaufgabe.
 - **Test:** `PrintRenderCacheTests.Failed_IsComputedAgainWhenPrinting`.
+
+## 143. Rahmen: Lupe unten rechts leer, Vorschau unscharf
+
+- **Entdeckt:** 02.01.2027 in 0.12.50-beta, vom Nutzer gemeldet: Beim Aufziehen und Verschieben des Rahmens im Hauptfenster ist die
+  Lupe unten rechts immer leer. So, seit der Rahmen stehen bleibt (0.12.28-beta). **Behoben:** 0.12.51-beta.
+- **Was:** Die Lupe zeigte mit Rahmen eine falsche Stelle, je weiter unten und je hochformatiger das Verhältnis, desto weiter
+  daneben, am Ende nur noch das Karomuster. Nachgemessen mit Testbildern, deren Farbe die Stelle verrät: 12 von 30 Stellen falsch.
+  Daneben war die ganze Vorschau unscharf, sobald ein Rahmen stand: Bei einem Rahmen von 350 × 350 px auf 6000 × 4000 px zeigte sie
+  das ganze Bild aus 210 × 210 px. Gespeichert wurde immer richtig.
+- **Warum:** Mit Rahmen beziehen sich `SourceWidth/Height` und `TargetWidth/Height` auf den Rahmen. Die Vorschau zeigt aber das ganze
+  Bild, und `CreateJob` rechnete es in der Größe des Rahmens: zu grob und mit dessen Seitenverhältnis. Die Ansicht zieht das Bild
+  wieder auf die richtige Fläche, darum fiel dort nur die Unschärfe auf; die Lupe rechnete beide Richtungen mit dem Maßstab der
+  Breite um. Auch der Radius der Schärfe, die Körnung und die Zwischenbilder der KI hingen an dieser Größe.
+- **Lösung:** `WholeTarget`: die Größe des ganzen Bildes im Maßstab der Ausgabe, benutzt von Vorschau, Zoomanzeige, Zwischenbildern
+  der KI und dem eingerechneten Aussehen. Ohne Größenänderung ist das die Größe des Bildes selbst, und ohne Regler wird wieder das
+  Bild in voller Auflösung gezeigt. Die Lupe rechnet Breite und Höhe getrennt um, so wie das Bild selbst gezeichnet wird.
+- **Verworfen:** nur die Lupe zu berichtigen – sie hätte die richtige Stelle gezeigt, aber unscharf, und die Vorschau wäre
+  geblieben.
+- **Nicht tun:** `EffectiveTarget()` für etwas nehmen, das das ganze Bild zeigt oder rechnet; es ist die Größe der Datei, die
+  gespeichert wird.
+- **Wo im Code:** `MainViewModel.Size.cs` (`EffectiveTarget`, `WholeTarget`), `MainViewModel.Preview.cs` (`CreateJob`,
+  `ViewOutputSize`), `MainViewModel.Look.cs`, `CropView.DrawLoupe`. **Test:**
+  `ImageFrameTests.WithAFrame_TheWholeImageKeepsItsSizeInTheDisplay`, `…WithAFrame_TheWholeImageFollowsTheScaleOfTheOutput`;
+  Prüfprogramm „lupe“ (Farbe in der Lupe an je zehn Stellen von drei Bildern, mit und ohne Zoom).
+
+## 144. Rahmen und KI-Upscaling: Absturz, und beim Export mehrerer Bilder das ganze Bild im Rahmen
+
+- **Entdeckt:** 02.01.2027 in 0.12.50-beta bei der Suche nach weiteren Folgen von #143; im Prüfprogramm nachgestellt. So seit
+  0.12.28-beta. **Behoben:** 0.12.51-beta.
+- **Was:** Mit Rahmen und einem KI-Verfahren
+  1. beendete sich das Programm beim Skalieren bis 4× (`AccessViolationException`, nicht abfangbar);
+  2. schrieb „Exportieren“ mit mehreren Bildern für das gezeigte Bild, wenn es schon hochgerechnet war, das **ganze** Bild in die
+     Größe des Rahmens gestaucht statt nur seinen Inhalt (Abweichung zum richtigen Bild 29 %, jetzt 1 %);
+  3. rechneten zwei Durchgänge (über 4×) das ganze Bild auf die Größe des Rahmens herunter, der Inhalt kam also zu grob heraus;
+  4. galt die angezeigte Zeit für den Rahmen, gerechnet wurde das ganze Bild;
+  5. galt ein Ergebnis nach dem Verschieben des Rahmens weiter als berechnet.
+- **Warum:** Plan, Zeit und Ansicht nahmen die Maße des Rahmens, gerechnet wurde das ganze Bild. Die Ansicht war dadurch kleiner als
+  das Ergebnis, und `BlitTile` kopiert die fertigen Kacheln ohne Grenzprüfung in ihren Speicher – über das Ende hinaus.
+- **Lösung:** Vergrößert wird nur der Inhalt des Rahmens, so wie es der Export mehrerer Bilder für alle nicht gezeigten Bilder schon
+  tat. Maße, Plan und Zeit stimmen dann von selbst, und ein kleiner Rahmen in einem großen Foto ist schnell gerechnet. Der Rahmen
+  gehört zum Schlüssel des Ergebnisses. Die Ansicht legt das Ergebnis über den Rahmen, die Vorschau setzt es an seine Stelle. Dazu
+  prüft `BlitTile` jetzt, ob die Kachel in die Ansicht passt.
+- **Verworfen:** weiter das ganze Bild rechnen, mit dessen Maßen im Plan: Bei einem kleinen Rahmen und 8× in einem 24-MP-Foto wären
+  das im zweiten Durchgang über eine Milliarde Pixel, von denen kaum etwas gespeichert wird.
+- **Nicht tun:** in den Speicher eines Bildes kopieren, ohne die Maße dieses Bildes geprüft zu haben; das Ergebnis der KI als ganzes
+  Bild behandeln, ohne auf `UpscaleKey.Area` zu sehen.
+- **Wo im Code:** `MainViewModel.Upscale.cs` (`UpscaleKey.Area`, `CurrentUpscaleArea`, `FramedSourceAsync`, `BlitTile`,
+  `UpscaleForBatchAsync`), `MainViewModel.Preview.cs` (`ResizeWithDetail`, `DetailArea`), `ImageFrame.RoundedCopy`,
+  `CropView.DrawDetail`. **Test:** `ImageFrameTests.ResizeWithDetail_ReplacesOnlyTheFrame`, `…RoundedCopy_KeepsTheContent_…`;
+  Prüfprogramm „ki-rahmen“ (echtes Modell, ein und zwei Durchgänge: Ansicht, Einzel- und Mehrfachexport pixelgleich, runde Ecken,
+  verschobener Rahmen, nur der sichtbare Teil).

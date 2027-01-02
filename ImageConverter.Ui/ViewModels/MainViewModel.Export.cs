@@ -268,10 +268,10 @@ public partial class MainViewModel
         var (cancel, upscaled) = await UpscaleBeforeExportAsync();
         if (cancel) return;
 
-        // With a frame only its content is saved; the AI upscaling of the whole image is cropped the same way
+        // With a frame only its content is saved; the AI upscaling is computed from just that content
         var frame = FrameOf(sourcePath);
         using var framedDoc = frame is { } f ? await Task.Run(() => f.CropOf(finished)) : null;
-        using var framedUp = frame is { } fu && upscaled is not null ? await Task.Run(() => fu.CropOf(upscaled)) : null;
+        using var framedUp = frame is { } fu && upscaled is not null ? await Task.Run(() => fu.RoundedCopy(upscaled)) : null;
         var doc = framedDoc ?? finished;
         if (upscaled is not null) options = options with { Upscaled = framedUp ?? upscaled };
 

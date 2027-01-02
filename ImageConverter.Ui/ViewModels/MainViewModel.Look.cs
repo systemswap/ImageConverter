@@ -49,7 +49,7 @@ public partial class MainViewModel
     /// <summary>Size and filter of the normal preview, for intermediate results shown in its place.</summary>
     internal AiPreviewSize PreviewSize()
     {
-        var (tw, th) = EffectiveTarget();
+        var (tw, th) = WholeTarget();
         return AiPreviewSize.Fit(tw, th, PreviewMaxEdge) with { Filter = SelectedFilter.Filter, GammaCorrect = GammaCorrect };
     }
 
@@ -74,7 +74,7 @@ public partial class MainViewModel
         CurrentAdjustments(),
         EffectiveSharpen,
         SharpenRadius,
-        EffectiveTarget().Width,
+        WholeTarget().Width,   // the look goes into the whole image, also with a frame
         EffectiveColorNoise);
 
     /// <summary>

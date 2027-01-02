@@ -93,6 +93,18 @@ internal readonly record struct ImageFrame(double X, double Y, double W, double 
         var (x, y, w, h) = Pixels(iw, ih);
         lock (image) return ImageOps.Crop(image, x, y, w, h, Radius * Math.Min(w, h));
     }
+
+    /// <summary>The rounded corners of the frame on an image that already is its content, such as the AI upscaling of it.</summary>
+    /// <param name="content">The content of the frame at any scale; not modified.</param>
+    /// <returns>A new image owned by the caller.</returns>
+    public MagickImage RoundedCopy(MagickImage content)
+    {
+        lock (content)
+        {
+            int w = (int)content.Width, h = (int)content.Height;
+            return ImageOps.Crop(content, 0, 0, w, h, Radius * Math.Min(w, h));
+        }
+    }
 }
 
 // The frame per image: kept independently of the shared settings, because it belongs to the individual image like

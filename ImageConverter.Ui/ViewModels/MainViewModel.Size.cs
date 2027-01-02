@@ -302,12 +302,36 @@ public partial class MainViewModel
     public string SizeSummary =>
         $"{SourceWidth} × {SourceHeight} → {TargetWidth} × {TargetHeight} px";
 
-    /// <summary>Target size that is computed (the image size itself if the size step is switched off).</summary>
+    /// <summary>
+    /// Size of the output (the source size itself if the size step is switched off). With a frame this is the size of the
+    /// frame's content, not of the image; whatever shows or computes the whole image takes <see cref="WholeTarget(int, int)"/>.
+    /// </summary>
     private (int Width, int Height) EffectiveTarget()
     {
         if (!Shows(EditSteps.Resize)) return (Math.Max(1, SourceWidth), Math.Max(1, SourceHeight));   // size switched off
         return EffectiveResize();
     }
+
+    /// <summary>
+    /// Size of the whole image at the scale of the output: the display always shows the whole image, a frame only marks
+    /// the part that is saved. Without a frame the same as <see cref="EffectiveTarget()"/>.
+    /// </summary>
+    /// <remarks>
+    /// Computing the whole image at the size of the frame squeezes it into the frame's proportions and resolution: blurred
+    /// display, a loupe showing the wrong place, a sharpening radius for another scale (No. 143).
+    /// </remarks>
+    /// <param name="width">Width of the whole image in px.</param>
+    /// <param name="height">Height of the whole image in px.</param>
+    /// <returns>The size in px; the size of the image itself as long as the output is not resized.</returns>
+    private (int Width, int Height) WholeTarget(int width, int height)
+    {
+        var (w, h) = EffectiveTarget();
+        if (!HasFrame || SourceWidth <= 0 || SourceHeight <= 0) return (w, h);
+        return (Math.Max(1, (int)Math.Round(width * (double)w / SourceWidth)), Math.Max(1, (int)Math.Round(height * (double)h / SourceHeight)));
+    }
+
+    /// <summary>As <see cref="WholeTarget(int, int)"/>, for the finished image of the current file.</summary>
+    private (int Width, int Height) WholeTarget() => WholeTarget(_resultSize.Width, _resultSize.Height);
 
     private (int Width, int Height) EffectiveResize() => (Math.Max(1, TargetWidth), Math.Max(1, TargetHeight));
 

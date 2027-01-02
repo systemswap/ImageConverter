@@ -403,6 +403,39 @@ public sealed partial class CropView : Control
         set => SetValue(CompareSourceProperty, value);
     }
 
+    /// <summary>
+    /// A better version of a part of the image, drawn over <see cref="Source"/> on <see cref="DetailArea"/>: the AI upscaling
+    /// of a frame. null = none.
+    /// </summary>
+    public static readonly StyledProperty<Bitmap?> DetailSourceProperty =
+        AvaloniaProperty.Register<CropView, Bitmap?>(nameof(DetailSource));
+
+    public Bitmap? DetailSource
+    {
+        get => GetValue(DetailSourceProperty);
+        set => SetValue(DetailSourceProperty, value);
+    }
+
+    /// <summary>The "before" side of <see cref="DetailSource"/> in the comparison.</summary>
+    public static readonly StyledProperty<Bitmap?> DetailCompareProperty =
+        AvaloniaProperty.Register<CropView, Bitmap?>(nameof(DetailCompare));
+
+    public Bitmap? DetailCompare
+    {
+        get => GetValue(DetailCompareProperty);
+        set => SetValue(DetailCompareProperty, value);
+    }
+
+    /// <summary>Where <see cref="DetailSource"/> lies, in image pixels.</summary>
+    public static readonly StyledProperty<Rect> DetailAreaProperty =
+        AvaloniaProperty.Register<CropView, Rect>(nameof(DetailArea));
+
+    public Rect DetailArea
+    {
+        get => GetValue(DetailAreaProperty);
+        set => SetValue(DetailAreaProperty, value);
+    }
+
     /// <summary>Label of the left side in the comparison (translated, supplied by the UI).</summary>
     public static readonly StyledProperty<string?> BeforeLabelProperty =
         AvaloniaProperty.Register<CropView, string?>(nameof(BeforeLabel));
@@ -566,7 +599,8 @@ public sealed partial class CropView : Control
             CompareSourceProperty, BeforeLabelProperty, AfterLabelProperty, RotationAngleProperty, QuadProperty,
             PickActiveProperty, PickMarkersProperty, BrushActiveProperty, BrushStrokesProperty, BrushDimProperty, BrushSizeProperty,
             BrushKeepProperty, BrushHardnessProperty, BrushStrengthProperty, WarpLinesProperty, RedrawTokenProperty,
-            CanvasAreaProperty, CanvasColorProperty, OverlayProperty, WandActiveProperty);
+            CanvasAreaProperty, CanvasColorProperty, OverlayProperty, WandActiveProperty, DetailSourceProperty, DetailCompareProperty,
+            DetailAreaProperty);
         FocusableProperty.OverrideDefaultValue<CropView>(true);
         ClipToBoundsProperty.OverrideDefaultValue<CropView>(true);
     }
@@ -1491,7 +1525,10 @@ public sealed partial class CropView : Control
 
         var left = new Rect(_imageRect.X, _imageRect.Y, Math.Max(0, x - _imageRect.X), _imageRect.Height);
         using (context.PushClip(left))
+        {
             DrawBitmap(context, before);
+            DrawDetail(context, DetailCompare);
+        }
 
         var top = new Point(x, visible.Top);
         var bottom = new Point(x, visible.Bottom);
@@ -1534,16 +1571,25 @@ public sealed partial class CropView : Control
     }
 
     /// <summary>Draws the bitmap stretched to the image area; from 2 screen pixels per bitmap pixel without interpolation (for inspection), below that smoothly.</summary>
-    private void DrawBitmap(DrawingContext context, Bitmap bmp)
+    private void DrawBitmap(DrawingContext context, Bitmap bmp) => DrawBitmap(context, bmp, _imageRect);
+
+    /// <summary>Draws the bitmap of a part of the image (<see cref="DetailArea"/>) over the image.</summary>
+    private void DrawDetail(DrawingContext context, Bitmap? detail)
+    {
+        if (detail is null || DetailArea is not { Width: > 0, Height: > 0 } area) return;
+        DrawBitmap(context, detail, new Rect(ToScreenPoint(area.TopLeft), ToScreenPoint(area.BottomRight)));
+    }
+
+    private static void DrawBitmap(DrawingContext context, Bitmap bmp, Rect target)
     {
         using (context.PushRenderOptions(new RenderOptions
                {
-                   BitmapInterpolationMode = _imageRect.Width / bmp.PixelSize.Width >= 2
+                   BitmapInterpolationMode = target.Width / bmp.PixelSize.Width >= 2
                        ? BitmapInterpolationMode.None
                        : BitmapInterpolationMode.HighQuality,
                }))
         {
-            context.DrawImage(bmp, new Rect(bmp.Size), _imageRect);
+            context.DrawImage(bmp, new Rect(bmp.Size), target);
         }
     }
 
@@ -1733,7 +1779,7 @@ public sealed partial class CropView : Control
     /// </summary>
     private void DrawLoupe(DrawingContext context, Point corner, Action<Func<Point, Point>>? overlay)
     {
-        if (Source is not { } bmp || ImageSize.Width <= 0) return;
+        if (Source is not { } bmp || ImageSize.Width <= 0 || ImageSize.Height <= 0) return;
         var center = BesidePointer(ToScreenPoint(corner), LoupeRadius);
         var (cx, cy) = (center.X, center.Y);
         var dest = new Rect(cx - LoupeRadius, cy - LoupeRadius, 2 * LoupeRadius, 2 * LoupeRadius);
@@ -1742,8 +1788,9 @@ public sealed partial class CropView : Control
         var zoom = _scale * LoupeZoom;
         Point ToLoupe(Point image) => new(cx + (image.X - corner.X) * zoom, cy + (image.Y - corner.Y) * zoom);
 
-        // Section of the bitmap, clipped to the bitmap (points at the image edge)
-        var bmpPerImage = bmp.PixelSize.Width / (double)ImageSize.Width;
+        // Section of the bitmap, clipped to the bitmap (points at the image edge). Each axis with its own scale, as the
+        // image itself is drawn: a reduced preview rounds width and height separately (No. 143)
+        var (perX, perY) = (bmp.PixelSize.Width / (double)ImageSize.Width, bmp.PixelSize.Height / (double)ImageSize.Height);
         var half = LoupeRadius / zoom;
         var srcImage = new Rect(corner.X - half, corner.Y - half, 2 * half, 2 * half)
             .Intersect(new Rect(0, 0, ImageSize.Width, ImageSize.Height));
@@ -1753,8 +1800,7 @@ public sealed partial class CropView : Control
             context.FillRectangle(CheckerBrush, dest);
             if (srcImage.Width > 0 && srcImage.Height > 0)
             {
-                var src = new Rect(srcImage.X * bmpPerImage, srcImage.Y * bmpPerImage,
-                    srcImage.Width * bmpPerImage, srcImage.Height * bmpPerImage);
+                var src = new Rect(srcImage.X * perX, srcImage.Y * perY, srcImage.Width * perX, srcImage.Height * perY);
                 var target = new Rect(ToLoupe(srcImage.TopLeft), ToLoupe(srcImage.BottomRight));
                 using (context.PushRenderOptions(new RenderOptions { BitmapInterpolationMode = BitmapInterpolationMode.None }))
                     context.DrawImage(bmp, src, target);
@@ -1763,7 +1809,7 @@ public sealed partial class CropView : Control
             overlay?.Invoke(ToLoupe);
             // Crosshair in the inverse colour of the image below (dark on white paper, light on a dark background), with
             // a thin shadow so that it is visible on medium grey as well.
-            var cross = new ImmutablePen(new ImmutableSolidColorBrush(CrossColor(bmp, new Point(corner.X * bmpPerImage, corner.Y * bmpPerImage))), 1.5);
+            var cross = new ImmutablePen(new ImmutableSolidColorBrush(CrossColor(bmp, new Point(corner.X * perX, corner.Y * perY))), 1.5);
             foreach (var pen in new[] { LoupeCrossShadowPen, cross })
             {
                 context.DrawLine(pen, new Point(cx - 10, cy), new Point(cx - 3, cy));
@@ -2515,6 +2561,7 @@ public sealed partial class CropView : Control
                 // (e.g. the corners after a rounded crop).
                 context.FillRectangle(CheckerBrush, _imageRect);
                 DrawBitmap(context, bmp);
+                DrawDetail(context, DetailSource);
             }
             else
                 context.FillRectangle(PlaceholderBrush, _imageRect);

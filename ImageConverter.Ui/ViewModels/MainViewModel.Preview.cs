@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
+using ImageConverter.Core.Ai.Upscale;
 using ImageConverter.Core.Imaging;
 using ImageConverter.Imaging;
 using ImageMagick;
@@ -90,7 +91,7 @@ public partial class MainViewModel
         get
         {
             if (!ShowOriginal || FullBitmap is null) return null;
-            if (OverrideBitmap is not null) return OverrideBeforeBitmap;   // pending result (AI …)
+            if (OverrideBitmap is not null) return OverrideArea is null ? OverrideBeforeBitmap : FullBitmap;   // pending result (AI …)
             if (FindBeforeImage() is not null) return BeforeBitmap;   // earlier image state (AI …)
             return AdjustedBitmap is not null && FullPreviewBitmap is { } small && ReferenceEquals(_fullPreviewOf, FullBitmap)
                 ? small
@@ -164,11 +165,7 @@ public partial class MainViewModel
         get
         {
             if (DocumentSize.Width <= 0) return DocumentSize;
-            var (w, h) = EffectiveTarget();
-            // With a frame the size refers to the frame, but the whole image is shown: scale it the same way
-            if (HasFrame && SourceWidth > 0 && SourceHeight > 0)
-                return new PixelSize(Math.Max(1, (int)Math.Round(DocumentSize.Width * (double)w / SourceWidth)),
-                    Math.Max(1, (int)Math.Round(DocumentSize.Height * (double)h / SourceHeight)));
+            var (w, h) = WholeTarget(DocumentSize.Width, DocumentSize.Height);
             return new PixelSize(w, h);
         }
     }
@@ -205,7 +202,7 @@ public partial class MainViewModel
     /// computation. Must have the same aspect ratio as the image.
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(DisplayBitmap), nameof(CompareBitmap))]
+    [NotifyPropertyChangedFor(nameof(DisplayBitmap), nameof(CompareBitmap), nameof(DetailArea), nameof(DetailBitmap), nameof(DetailCompareBitmap))]
     public partial Bitmap? OverrideBitmap { get; set; }
 
     /// <summary>
@@ -213,7 +210,7 @@ public partial class MainViewModel
     /// applied, so that a pending result can also be compared with "Before / After".
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CompareBitmap))]
+    [NotifyPropertyChangedFor(nameof(CompareBitmap), nameof(DetailCompareBitmap))]
     public partial Bitmap? OverrideBeforeBitmap { get; set; }
 
     partial void OnOverrideBeforeBitmapChanged(Bitmap? value) => NotifyCompare();
@@ -242,7 +239,16 @@ public partial class MainViewModel
     public bool OverlayCanCancel => ActivityText is not null && ActivityCancel is not null;
 
     /// <summary>Displayed result (the "After" side when comparing).</summary>
-    public Bitmap? DisplayBitmap => OverrideBitmap ?? AdjustedBitmap ?? FullBitmap;
+    public Bitmap? DisplayBitmap => (OverrideArea is null ? OverrideBitmap : FullBitmap) ?? AdjustedBitmap ?? FullBitmap;
+
+    /// <summary>Part of the image that <see cref="DetailBitmap"/> covers (inspection view of a framed image), in image pixels.</summary>
+    public Rect DetailArea => OverrideArea is { } a ? new Rect(a.X, a.Y, a.Width, a.Height) : default;
+
+    /// <summary>Result shown only on <see cref="DetailArea"/>, over the image itself; null = none.</summary>
+    public Bitmap? DetailBitmap => OverrideArea is null ? null : OverrideBitmap;
+
+    /// <summary>"Before" side of <see cref="DetailBitmap"/>.</summary>
+    public Bitmap? DetailCompareBitmap => OverrideArea is null ? null : OverrideBeforeBitmap;
     public bool HasImage => FullBitmap is not null;
     public bool HasAdjustments => AdjustedBitmap is not null;
 
@@ -385,6 +391,7 @@ public partial class MainViewModel
         ResampleFilter Filter, bool Gamma,
         (double Luma, double Chroma) Noise, Adjustments Adjust, double SharpenAmount, double SharpenSigma, double Scale,
         GrainSettings? Grain, MagickImage? Upscaled = null,   // upscaling: the ×4 image as the basis for enlarging
+        SourceRect? UpscaledArea = null,                     // the frame it shows, in pixels of Doc; null = the whole image
         bool Coarse = false);                                // coarse while dragging; fine follows
 
     private sealed record PreviewResult(byte[] Bgra, int Width, int Height);
@@ -560,7 +567,7 @@ public partial class MainViewModel
     {
         if (ShownDocument is not { } doc) return null;
 
-        var (tw, th) = EffectiveTarget();
+        var (tw, th) = WholeTarget((int)doc.Width, (int)doc.Height);   // the whole image is shown, also with a frame (No. 143)
         var resize = tw != (int)doc.Width || th != (int)doc.Height;
         var noise = (EffectiveNoise, EffectiveColorNoise);
         var sharpen = EffectiveSharpen;
@@ -578,7 +585,7 @@ public partial class MainViewModel
         var ph = Math.Max(1, (int)Math.Round(th * scale));
 
         return new PreviewJob(doc, pw, ph, SelectedFilter.Filter, GammaCorrect,
-            noise, adjust, sharpen, SharpenRadius * scale, scale, grain, upscaled, coarse);
+            noise, adjust, sharpen, SharpenRadius * scale, scale, grain, upscaled, upscaled is null ? null : CurrentUpscaleArea(), coarse);
     }
 
     /// <summary>Background thread: the chain stages, each recomputed only when necessary.</summary>
@@ -589,7 +596,9 @@ public partial class MainViewModel
         var resized = Cached(_resizedCache, e => e.Key == key)?.Image;
         if (resized is null)
         {
-            resized = ImageOps.Resize(job.Upscaled ?? job.Doc, job.Width, job.Height, job.Filter, job.Gamma);
+            resized = job is { Upscaled: { } detail, UpscaledArea: { } part }
+                ? ResizeWithDetail(job.Doc, detail, part, job.Width, job.Height, job.Filter, job.Gamma)
+                : ImageOps.Resize(job.Upscaled ?? job.Doc, job.Width, job.Height, job.Filter, job.Gamma);
             AddCached(_resizedCache, (Key: key, Image: resized), e => e.Image.Dispose());
         }
 
@@ -703,6 +712,29 @@ public partial class MainViewModel
         // The intermediate buffers of this computation (dehaze passes …) must not stay allocated.
         PixelPool.Trim();
         return new PreviewResult(bgra, job.Width, job.Height);
+    }
+
+    /// <summary>Scales the whole image and puts a better version of one part of it (the AI upscaling of the frame) in its place.</summary>
+    /// <param name="doc">The whole image; not modified.</param>
+    /// <param name="detail">The part at any scale; not modified.</param>
+    /// <param name="area">Where the part lies, in pixels of <paramref name="doc"/>.</param>
+    /// <param name="width">Target width of the whole image in px.</param>
+    /// <param name="height">Target height of the whole image in px.</param>
+    /// <param name="filter">Resampling filter.</param>
+    /// <param name="gamma">Whether to compute in linear light.</param>
+    /// <returns>A new image owned by the caller.</returns>
+    internal static MagickImage ResizeWithDetail(MagickImage doc, MagickImage detail, SourceRect area, int width, int height,
+        ResampleFilter filter, bool gamma)
+    {
+        double sx, sy;
+        lock (doc) (sx, sy) = (width / (double)doc.Width, height / (double)doc.Height);
+        int x0 = Math.Clamp((int)Math.Round(area.X * sx), 0, width - 1), y0 = Math.Clamp((int)Math.Round(area.Y * sy), 0, height - 1);
+        int x1 = Math.Clamp((int)Math.Round((area.X + area.Width) * sx), x0 + 1, width);
+        int y1 = Math.Clamp((int)Math.Round((area.Y + area.Height) * sy), y0 + 1, height);
+        var whole = ImageOps.Resize(doc, width, height, filter, gamma);
+        using var part = ImageOps.Resize(detail, x1 - x0, y1 - y0, filter, gamma);
+        whole.Composite(part, x0, y0, CompositeOperator.Copy);
+        return whole;
     }
 
     /// <summary>Moves a hit to the front (the most recently used entry stays longest).</summary>

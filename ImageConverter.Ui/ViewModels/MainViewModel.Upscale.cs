@@ -273,20 +273,28 @@ public partial class MainViewModel
 
     // ------------------------------------------------------------ Result
 
-    /// <summary>What a result applies to: pixel image (with/without switched-off functions), geometry, method, passes.</summary>
+    /// <summary>
+    /// What a result applies to: pixel image (with/without switched-off functions), geometry, method, passes, and the frame
+    /// (<c>Area</c>, in pixels of the finished image; null without one).
+    /// </summary>
+    /// <remarks>
+    /// With a frame only its content is computed: size fields, plan and time estimate refer to the frame, and only its
+    /// content is saved. Computing the whole image by the plan of the frame squeezed it into the frame's size (No. 144).
+    /// </remarks>
     private sealed record UpscaleKey(string Path, MagickImage Pixels, GeometryRecipe Recipe, GeometryStages Stages, UpscaleMethod Method,
-        UpscalePlan Plan)
+        UpscalePlan Plan, SourceRect? Area)
     {
         public bool Equals(UpscaleKey? o) => o is not null && Path == o.Path && ReferenceEquals(Pixels, o.Pixels) && Recipe == o.Recipe
-                                             && Stages == o.Stages && Method == o.Method && Plan == o.Plan;
+                                             && Stages == o.Stages && Method == o.Method && Plan == o.Plan && Area == o.Area;
 
         public override int GetHashCode() => HashCode.Combine(Path, RuntimeHelpers.GetHashCode(Pixels), Stages, Method);
     }
 
     /// <summary>
-    /// The latest result: the whole image or only a region (Region in image pixels, BaseRegion in pixels of the base of
-    /// the last pass; identical for a single pass). <c>FirstPass</c>: with two passes, the fidelity, details and gamma the
-    /// first one was blended and reduced with; the sliders afterwards only reach the last pass (No. 101).
+    /// The latest result: the whole image (with a frame: its whole content) or only a region of it (Region in image pixels,
+    /// BaseRegion in pixels of the base of the last pass; identical for a single pass). <c>FirstPass</c>: with two passes,
+    /// the fidelity, details and gamma the first one was blended and reduced with; the sliders afterwards only reach the
+    /// last pass (No. 101).
     /// </summary>
     private sealed record UpscaleEntry(UpscaleKey Key, SourceRect? Region, SourceRect? BaseRegion, UpscaleResult Result, TimeSpan Took,
         (double Fidelity, double Details, bool Gamma)? FirstPass = null);
@@ -299,8 +307,21 @@ public partial class MainViewModel
     private UpscaleKey? CurrentUpscaleKey()
     {
         if (_history is not { } h || CurrentPath is not { } path) return null;
-        return new UpscaleKey(path, PixelsFor(path, h, HiddenSteps), h.Recipe, StagesShown(HiddenSteps), SelectedUpscaler.Method, CurrentPlan());
+        return new UpscaleKey(path, PixelsFor(path, h, HiddenSteps), h.Recipe, StagesShown(HiddenSteps), SelectedUpscaler.Method, CurrentPlan(),
+            CurrentUpscaleArea());
     }
+
+    /// <summary>The frame of the current image in pixels of the finished image; null = no frame, the whole image is enlarged.</summary>
+    private SourceRect? CurrentUpscaleArea()
+    {
+        if (CurrentPath is not { } path || FrameOf(path) is not { } f) return null;
+        var (x, y, w, h) = f.Pixels(_resultSize.Width, _resultSize.Height);
+        return new SourceRect(x, y, w, h);
+    }
+
+    /// <summary>The part of the finished image that is enlarged: a copy of the content of the frame, or null for the whole image.</summary>
+    private static async Task<MagickImage?> FramedSourceAsync(MagickImage doc, SourceRect? area) =>
+        area is { } a ? await Task.Run(() => CropOf(doc, a)) : null;
 
     /// <summary>Whether the image is being enlarged (target size larger than the image).</summary>
     private bool UpscaleEnlarges()
@@ -314,7 +335,7 @@ public partial class MainViewModel
         UsesAiUpscaler && _upscale is { } e && e.Key.Equals(CurrentUpscaleKey()) && (!wholeOnly || e.Region is null) ? e : null;
 
     /// <summary>
-    /// For the preview: the composed ×4 image if a matching result exists and the image is being enlarged.
+    /// For the preview: the composed ×4 image (with a frame: of its content) if a matching result exists and the image is being enlarged.
     /// If the mix for the current sliders is missing, it is computed in the background (followed by a new preview); until
     /// then the previous mix applies.
     /// </summary>
@@ -379,6 +400,11 @@ public partial class MainViewModel
                 break;
             case nameof(HasImage):
                 UpscaleCommand.NotifyCanExecuteChanged();
+                break;
+            case nameof(CropSelection):
+                // The frame moved (its size alone arrives as SourceWidth/SourceHeight): a result belongs to its old place
+                UpdateUpscaleStatus();
+                if (_upscale is not null) RequestPreview();
                 break;
             case nameof(TargetWidth) or nameof(TargetHeight) or nameof(HiddenSteps) or nameof(SourceWidth) or nameof(SourceHeight):
                 SyncScaleChoices();
@@ -510,6 +536,7 @@ public partial class MainViewModel
         if (await Task.Run(() => ResultDocument) is not { } doc) return;
         int w, h;
         lock (doc) (w, h) = ((int)doc.Width, (int)doc.Height);
+        if (CurrentUpscaleArea() is { } area) (w, h) = (area.Width, area.Height);
         if (await ShowReadyUpscaleAsync(doc)) return;
 
         if (await AskUpscaleAsync(w, h) is not { } choice) return;
@@ -523,7 +550,8 @@ public partial class MainViewModel
     private async Task<bool> ShowReadyUpscaleAsync(MagickImage doc)
     {
         if (MatchingUpscale() is not { } ready) return false;
-        await PrepareInspectAsync(doc, ready.Key.Plan, null);
+        using var framed = await FramedSourceAsync(doc, ready.Key.Area);
+        await PrepareInspectAsync(framed ?? doc, ready.Key.Plan, null, ready.Key.Area);
         UpscaleInspect = true;
         ShowInspectBitmaps();
         await RedrawInspectAsync();
@@ -589,24 +617,39 @@ public partial class MainViewModel
     [RelayCommand(CanExecute = nameof(IsUpscaling))]
     private void CancelUpscale() => _upscaleCts?.Cancel();
 
-    /// <summary>Visible region rounded to whole pixels; null if (almost) the whole image is visible anyway (more than 80 %).</summary>
+    /// <summary>
+    /// Visible region rounded to whole pixels; null if (almost) the whole image is visible anyway (more than 80 %). With a
+    /// frame: the visible part of its content, counted from its corner; null also if nothing of it is visible.
+    /// </summary>
     private SourceRect? VisibleRegion(int w, int h)
     {
         if (VisibleImageArea?.Invoke() is not { Width: > 0 } r || DocumentSize.Width <= 0) return null;
-        var k = w / (double)DocumentSize.Width;   // the view works in image pixels of the document
+        var full = DocumentSize.Width;   // the view works in image pixels of the document
+        if (CurrentUpscaleArea() is { } area)
+        {
+            r = r.Intersect(new Rect(area.X, area.Y, area.Width, area.Height)).Translate(new Vector(-area.X, -area.Y));
+            if (r.Width <= 0 || r.Height <= 0) return null;
+            full = area.Width;
+        }
+        var k = w / (double)full;
         int x0 = Math.Clamp((int)Math.Floor(r.X * k), 0, w - 1), y0 = Math.Clamp((int)Math.Floor(r.Y * k), 0, h - 1);
         int x1 = Math.Clamp((int)Math.Ceiling(r.Right * k), x0 + 1, w), y1 = Math.Clamp((int)Math.Ceiling(r.Bottom * k), y0 + 1, h);
         if ((x1 - x0) * (double)(y1 - y0) > 0.8 * w * h) return null;
         return new SourceRect(x0, y0, x1 - x0, y1 - y0);
     }
 
-    /// <summary>Computes the upscaling (whole image or region) and shows it live in the inspection view. true = finished.</summary>
-    private async Task<bool> RunUpscaleAsync(MagickImage doc, UpscaleKey key, SourceRect? region)
+    /// <summary>
+    /// Computes the upscaling (whole image or region) and shows it live in the inspection view. true = finished.
+    /// With a frame (<c>key.Area</c>) its content takes the place of the image throughout.
+    /// </summary>
+    private async Task<bool> RunUpscaleAsync(MagickImage finished, UpscaleKey key, SourceRect? region)
     {
         if (SelectedUpscaler.Model is null) return false;
         var (method, plan) = (key.Method, key.Plan);
         var cts = _upscaleCts = new CancellationTokenSource();
-        IsUpscaling = true;
+        IsUpscaling = true;   // before the first wait: from here on nothing else may change the image
+        using var framed = await FramedSourceAsync(finished, key.Area);
+        var doc = framed ?? finished;
         AppLog.Activity($"Upscaling: {SelectedUpscaler.Name}, {plan.Passes} Durchgang/Durchgänge ({(Ai.Sessions.OnGpu ? "Grafikkarte" : "CPU")}) auf {CurrentFileName}");
         ErrorMessage = null;
         var clock = Stopwatch.StartNew();
@@ -645,7 +688,7 @@ public partial class MainViewModel
         // Prepare the inspection view: Before = filter, After fills with finished tiles (of the last pass).
         var baseRegion = region is { } rg ? ToBase(rg, dw, dh, plan) : (SourceRect?)null;
         var (f0, d0, gamma) = (UpscaleFidelity, UpscaleDetails, GammaCorrect);
-        await PrepareInspectAsync(doc, plan, baseRegion);
+        await PrepareInspectAsync(doc, plan, baseRegion, key.Area);
         UpscaleInspect = true;
         var view = _inspect;
 
@@ -869,10 +912,18 @@ public partial class MainViewModel
     /// <param name="Factor">Display pixels per image pixel (AI: 1, 2 or 4); 0 for the filter (bitmap at target size).</param>
     /// <param name="Width">Width of the base in px.</param>
     /// <param name="Height">Height of the base in px.</param>
+    /// <param name="Area">The frame the bitmaps show, in pixels of the finished image; null = the whole image.</param>
     /// <param name="OwnsBefore">false: Before belongs to the display (cache) and must not be disposed.</param>
-    private sealed record InspectView(WriteableBitmap After, Bitmap Before, int Factor, int Width, int Height, bool OwnsBefore = true);
+    private sealed record InspectView(WriteableBitmap After, Bitmap Before, int Factor, int Width, int Height, SourceRect? Area,
+        bool OwnsBefore = true);
 
     private InspectView? _inspect;
+
+    /// <summary>
+    /// The frame that <see cref="OverrideBitmap"/> covers while the inspection view of a framed image is shown; the image
+    /// around it stays visible. null = <see cref="OverrideBitmap"/>, if any, covers the whole image.
+    /// </summary>
+    private SourceRect? OverrideArea => _inspect is { Area: { } a } v && ReferenceEquals(OverrideBitmap, v.After) ? a : null;
 
     /// <summary>Size factor of the inspection view: as fine as the target, at most ×4 and about 64 megapixels.</summary>
     private int InspectFactor(int w, int h)
@@ -886,9 +937,10 @@ public partial class MainViewModel
 
     /// <summary>
     /// Creates Before (filter) and After (initially the filter, faded) at display size, relative to the base of the last
-    /// pass (for a single pass the image itself); <paramref name="region"/> in pixels of this base.
+    /// pass (for a single pass the image itself); <paramref name="region"/> in pixels of this base. With a frame
+    /// (<paramref name="area"/>, in pixels of the finished image) <paramref name="doc"/> is its content.
     /// </summary>
-    private async Task PrepareInspectAsync(MagickImage doc, UpscalePlan plan, SourceRect? region)
+    private async Task PrepareInspectAsync(MagickImage doc, UpscalePlan plan, SourceRect? region, SourceRect? area)
     {
         var (w, h) = (plan.BaseWidth, plan.BaseHeight);
         var m = InspectFactor(w, h);
@@ -910,7 +962,7 @@ public partial class MainViewModel
             }
         });
         ClearInspect();
-        _inspect = new InspectView((WriteableBitmap)BitmapOps.FromBgra(after, w * m, h * m), BitmapOps.FromBgra(before, w * m, h * m), m, w, h);
+        _inspect = new InspectView((WriteableBitmap)BitmapOps.FromBgra(after, w * m, h * m), BitmapOps.FromBgra(before, w * m, h * m), m, w, h, area);
         if (UpscaleInspect || IsUpscaling) ShowInspectBitmaps();
     }
 
@@ -936,11 +988,12 @@ public partial class MainViewModel
 
     /// <summary>
     /// Scales with the selected filter at full target size (at most about 64 megapixels in the display). Before is the
-    /// image itself; the view places both on the same area.
+    /// image itself; the view places both on the same area (with a frame: on the frame).
     /// </summary>
     private async Task ScaleWithFilterAsync()
     {
-        if (await Task.Run(() => ResultDocument) is not { } doc) return;
+        if (await Task.Run(() => ResultDocument) is not { } finished) return;
+        var area = CurrentUpscaleArea();
         var (tw, th) = EffectiveTarget();
         var k = Math.Min(1.0, Math.Sqrt(64_000_000.0 / ((long)tw * th)));
         int dw = Math.Max(1, (int)Math.Round(tw * k)), dh = Math.Max(1, (int)Math.Round(th * k));
@@ -949,14 +1002,17 @@ public partial class MainViewModel
         ActivityProgress = -1;
         try
         {
+            using var framed = await FramedSourceAsync(finished, area);
+            var doc = framed ?? finished;
             var bgra = await Task.Run(() =>
             {
                 using var scaled = ImageOps.Resize(doc, dw, dh, filter, gamma);
                 return ImageOps.ToDisplayBgra(scaled);
             });
-            var before = await DisplayBitmapForAsync(doc);
+            int w = (int)doc.Width, h = (int)doc.Height;
+            var before = framed is null ? await DisplayBitmapForAsync(doc) : BitmapOps.FromBgra(await Task.Run(() => ImageOps.ToDisplayBgra(framed)), w, h);
             ClearInspect();
-            _inspect = new InspectView((WriteableBitmap)BitmapOps.FromBgra(bgra, dw, dh), before, 0, (int)doc.Width, (int)doc.Height, OwnsBefore: false);
+            _inspect = new InspectView((WriteableBitmap)BitmapOps.FromBgra(bgra, dw, dh), before, 0, w, h, area, OwnsBefore: framed is not null);
             UpscaleInspect = true;
             ShowInspectBitmaps();
         }
@@ -1041,6 +1097,9 @@ public partial class MainViewModel
             }
         });
         int dx = (ox + rect.X) * m, dy = (oy + rect.Y) * m;
+        // Copied below without bounds checks: a tile outside the view would overwrite foreign memory and end the program (No. 144)
+        if (dx < 0 || dy < 0 || dx + bw > view.Width * m || dy + bh > view.Height * m)
+            throw new ArgumentOutOfRangeException(nameof(rect), rect, "The tile lies outside the inspection view.");
         Dispatcher.UIThread.Post(() =>
         {
             if (!ReferenceEquals(_inspect, view)) return;
@@ -1133,7 +1192,7 @@ public partial class MainViewModel
         if (path == CurrentPath && SelectedUpscaler.Method == s.Upscaler && UpscaleTwice == s.UpscaleTwice && MatchingUpscale() is not null
             && await UpscaledForExportAsync() is { } ready)
         {
-            return (ImageOps.CloneOf(ready), true);
+            return (await Task.Run(() => FrameOf(path) is { } f ? f.RoundedCopy(ready) : ImageOps.CloneOf(ready)), true);
         }
         if (Upscalers.ModelOf(s.Upscaler) is not { } m || !UpscaleModelInstalled(m)) return null;
 

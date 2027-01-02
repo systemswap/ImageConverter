@@ -1,4 +1,8 @@
+using System.Reflection;
 using Avalonia;
+using ImageConverter.Core.Ai.Upscale;
+using ImageConverter.Core.Imaging;
+using ImageConverter.Models;
 using ImageConverter.ViewModels;
 using ImageMagick;
 
@@ -65,5 +69,78 @@ public class ImageFrameTests
         Assert.True(px.GetPixel(80, 50).ToColor()!.R > 30000);             // right half red
         Assert.True(cut.HasAlpha);
         Assert.True(px.GetPixel(0, 0).ToColor()!.A < 1000);                // outside the rounded corner: transparent
+    }
+
+    [Fact]
+    public void RoundedCopy_KeepsTheContent_AndRoundsItsCorners()
+    {
+        using var content = new MagickImage(MagickColors.Red, 400, 200);   // the content of a frame at four times the size
+        using var rounded = new ImageFrame(0.1, 0.1, 0.2, 0.1, 0.25).RoundedCopy(content);
+        Assert.Equal((400u, 200u), (rounded.Width, rounded.Height));
+        var px = rounded.GetPixels();
+        Assert.True(px.GetPixel(200, 100).ToColor()!.R > 60000);
+        Assert.True(px.GetPixel(0, 0).ToColor()!.A < 1000);
+
+        using var square = new ImageFrame(0.1, 0.1, 0.2, 0.1, 0).RoundedCopy(content);
+        Assert.False(square.HasAlpha);
+    }
+
+    /// <summary>A view model with an image of the given size open, without loading one (that needs a window).</summary>
+    private static MainViewModel WithImage(int width, int height)
+    {
+        var vm = new MainViewModel { DeferHistoryTurns = false };
+        const BindingFlags inner = BindingFlags.NonPublic | BindingFlags.Instance;
+        ((List<string>)typeof(MainViewModel).GetField("_files", inner)!.GetValue(vm)!).Add("image.png");
+        typeof(MainViewModel).GetField("_fileIndex", inner)!.SetValue(vm, 0);
+        typeof(MainViewModel).GetMethod("ApplySourceSize", inner)!.Invoke(vm, [width, height]);
+        vm.DocumentSize = new PixelSize(width, height);
+        return vm;
+    }
+
+    /// <summary>
+    /// The display shows the whole image, also with a frame: computed at the size of the frame it was blurred and distorted,
+    /// and the loupe showed the wrong place (No. 143).
+    /// </summary>
+    [Fact]
+    public void WithAFrame_TheWholeImageKeepsItsSizeInTheDisplay()
+    {
+        var vm = WithImage(6000, 4000);
+        var size = vm.PreviewSize();
+        vm.CropSelection = new Rect(5000, 100, 350, 700);
+
+        Assert.True(vm.HasFrame);
+        Assert.Equal((350, 700), (vm.TargetWidth, vm.TargetHeight));   // the size fields refer to the frame
+        Assert.Equal(new PixelSize(6000, 4000), vm.ViewOutputSize);
+        Assert.Equal(size, vm.PreviewSize());
+        Assert.Equal(6000, vm.CurrentLook().TargetWidth);              // the sharpening radius belongs to the whole image
+    }
+
+    [Fact]
+    public void WithAFrame_TheWholeImageFollowsTheScaleOfTheOutput()
+    {
+        var vm = WithImage(6000, 4000);
+        vm.CropSelection = new Rect(5000, 100, 350, 700);
+        vm.TargetWidth = 700;   // twice the size, the height follows
+
+        Assert.Equal(1400, vm.TargetHeight);
+        Assert.Equal(new PixelSize(12000, 8000), vm.ViewOutputSize);
+        Assert.Equal(12000, vm.CurrentLook().TargetWidth);
+        Assert.Equal(1.5, vm.PreviewSize().Width / (double)vm.PreviewSize().Height, 2);
+    }
+
+    /// <summary>The preview puts the AI upscaling of the frame at its place and leaves the image around it alone (No. 144).</summary>
+    [Fact]
+    public void ResizeWithDetail_ReplacesOnlyTheFrame()
+    {
+        using var image = new MagickImage(MagickColors.Green, 300, 200);
+        using var detail = new MagickImage(MagickColors.Red, 400, 200);   // 100 × 50 px at four times the size
+        using var shown = MainViewModel.ResizeWithDetail(image, detail, new SourceRect(150, 100, 100, 50), 600, 400,
+            FilterOption.Lanczos.Filter, gamma: false);
+
+        Assert.Equal((600u, 400u), (shown.Width, shown.Height));
+        var px = shown.GetPixels();
+        bool Red(int x, int y) => px.GetPixel(x, y).ToColor()!.R > 60000;
+        Assert.True(Red(300, 200) && Red(499, 299));
+        Assert.False(Red(299, 200) || Red(300, 199) || Red(500, 299) || Red(499, 300));
     }
 }

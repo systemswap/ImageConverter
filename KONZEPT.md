@@ -85,7 +85,9 @@ Bittiefe (8/16), Alpha-Behandlung inkl. Hintergrundfarbe beim Flatten.
   mitgeht und bei einer neuen Bildgröße (KI-Vergrößern, Geometrie ein/aus) an seiner Stelle bleibt. Mit dem Haken „Gleiche
   Einstellungen für alle Bilder“ übernimmt der erste Rahmen sein Seitenverhältnis für alle weiteren (Eintrag „Wie die anderen
   Rahmen“). Die Werkzeuge Freies Drehen, Entzerren und Gewölbtes Blatt nutzen die Auswahl für sich; der Rahmen kommt danach
-  zurück. „Auf Auswahl zuschneiden“ schneidet wirklich zu; der Rahmen wird dabei zum Zuschnitt.
+  zurück. „Auf Auswahl zuschneiden“ schneidet wirklich zu; der Rahmen wird dabei zum Zuschnitt. Die Vorschau zeigt und rechnet
+  immer das ganze Bild im Maßstab der Ausgabe (`WholeTarget`), nicht in der Größe des Rahmens; KI und Filter unter „Skalieren“
+  vergrößern nur den Inhalt des Rahmens.
 
 ### E. Bildverbesserung
 
